@@ -62,7 +62,7 @@ function guess(label: string, values: string[] = []): Field["type"] {
   if (/网址|链接|url|website/i.test(label)) return "url";
   if (/备注|评价|详情|内容|描述|说明|笔记|简介|comment|description/i.test(label)) return "textarea";
   if (
-    /单价|价格|金额|数量|预算|件数|费用|时长|分钟|分数|天数|体重|身高|水量|油量|次数|里程|热量|年龄|人数|容量|成本|销量|薪资|薪水|计数|成绩|price|amount|num(ber)?|count/i.test(
+    /单价|价格|金额|数量|预算|件数|费用|时长|工时|分钟|分数|天数|体重|身高|水量|油量|次数|里程|热量|年龄|人数|容量|成本|销量|薪资|薪水|计数|成绩|price|amount|num(ber)?|count/i.test(
       label,
     ) ||
     (valid.length && valid.every((v) => /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v)))
@@ -72,16 +72,14 @@ function guess(label: string, values: string[] = []): Field["type"] {
 }
 
 function uniqueKey(fields: Field[], label: string) {
-  let key = Object.hasOwn(preferred, label)
-    ? preferred[label]
-    : /^[a-z][a-z0-9]{0,18}$/i.test(label)
-      ? "f_" + label.toLowerCase()
-      : "field";
-  if (key === "field" || fields.some((f) => f.key === key)) {
-    let n = 1;
-    while (fields.some((f) => f.key === key + n)) n++;
-    key += n;
-  }
+  // Rows outlive a version. Numbering visible fields would reuse a removed
+  // column's values, including after branching from an earlier revision.
+  const semantic = Object.hasOwn(preferred, label) ? preferred[label] : undefined;
+  if (semantic && !fields.some((f) => f.key === semantic)) return semantic;
+  let key: string;
+  do {
+    key = "c_" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+  } while (fields.some((f) => f.key === key));
   return key;
 }
 function parseLabel(text: string) {
@@ -261,7 +259,7 @@ export function customizeFields(s: Section, prompt: string, isEdit: boolean) {
     }
   }
   for (const m of prompt.matchAll(
-    /(?:添加|新增|增加|加入|加上|加)(?:一个|一列|一项|个)?(?:名为|叫)?[“「"']?([^，,。；;、\s]{1,12}?)[」”"']?(?:的)?(?:字段|这一列|输入框|栏|列)(?:[，。；,\s]|$)/g,
+    /(?:添加|新增|增加|加入|加上|加)(?:一个|一列|一项|个)?(?:名为|叫)?[“「"']?([^，,。；;、\s]{1,12}?)[」”"']?(?:的)?(?:字段|这一列|输入框|栏|列)(?=[，。；,、\s]|并|和|同时|$)/g,
   )) {
     appendColumn(s, m[1]);
   }

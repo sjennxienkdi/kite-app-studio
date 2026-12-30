@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { previewPolicy, wrap, type FrameEvent } from "../../lib/renderer/sandbox";
 import { exportFile, inlineArt } from "../../lib/renderer";
 import { APIError } from "../api";
@@ -16,6 +16,8 @@ interface Props {
   onProblem?: (message: string) => void;
   onStatus?: (status: SaveStatus) => void;
   onToast?: (text: string) => void;
+  beforeSwitch?: RefObject<(() => Promise<void>) | null>;
+  frozen?: boolean;
 }
 export type SaveStatus = "saving" | "saved" | "error" | "outdated";
 const allowedFiles: Record<string, string> = {
@@ -43,6 +45,8 @@ export function Preview({
   onProblem,
   onStatus,
   onToast,
+  beforeSwitch,
+  frozen = false,
 }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loading, setLoading] = useState(true);
@@ -118,6 +122,18 @@ export function Preview({
         });
     }
     retrySave.current = () => flush();
+    if (beforeSwitch)
+      beforeSwitch.current = async () => {
+        if (!writer || closed) throw new Error("预览尚未就绪，请加载后再试。");
+        do {
+          checkRemote();
+          if (conflict) throw new Error("另一窗口更新了数据，请先在预览中载入最新内容。");
+          if (dirty || (writer.failed && !writer.busy)) flush();
+          await writer.settle();
+          checkRemote();
+          if (conflict || closed) throw new Error("预览已变化，请先载入最新内容。");
+        } while (dirty);
+      };
     function receive(ev: MessageEvent<FrameEvent>) {
       if (closed || ev.source !== el.contentWindow || ev.data?.kite !== token || ev.origin !== "null")
         return;
@@ -131,6 +147,7 @@ export function Preview({
         handlers.current.onToast?.("应用数据过大，本次更改未保存。");
       }
       if (type === "problem") {
+        clearTimeout(loadTimer);
         setLoading(false);
         handlers.current.onProblem?.(String(message).slice(0, 460));
       }
@@ -221,6 +238,7 @@ export function Preview({
       });
     return () => {
       closed = true;
+      if (beforeSwitch) beforeSwitch.current = null;
       if (dirty) flush(true);
       channel?.close();
       clearTimeout(loadTimer);
@@ -230,7 +248,7 @@ export function Preview({
       window.removeEventListener("pagehide", lastSave);
       window.removeEventListener("beforeunload", closing);
     };
-  }, [html, projectId, reload, attempt, snapshot]);
+  }, [html, projectId, reload, attempt, snapshot, beforeSwitch]);
   return (
     <div className="preview-boundary">
       {(stale || saveError) && (
@@ -245,7 +263,7 @@ export function Preview({
       )}
       <iframe
         ref={frame}
-        inert={stale || loading || !!error}
+        inert={frozen || stale || loading || !!error}
         sandbox={previewPolicy}
         title={label}
         referrerPolicy="no-referrer"

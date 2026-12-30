@@ -9,7 +9,7 @@ import {
 } from "../domain/blueprint";
 import { catalog, field, makeSection } from "./catalog";
 import { extractTitle, stylePlan } from "./style";
-import { companions, rankIntents, route } from "./router";
+import { companions, mentions, omitPageNames, rankIntents, route } from "./router";
 import {
   appendColumn,
   customizeFields,
@@ -67,15 +67,23 @@ function numberIn(text: string, pattern: RegExp, max: number) {
 }
 function setFeatures(s: Section, text: string) {
   const { options: o } = s;
-  if (/月度预算|每月预算|预算(?:为|设为|是|改为|\d)/.test(text))
-    o.budget =
-      numberIn(text, /预算(?:设为|为|是|改为|设置成|改成|调整为|[：:])?\s*[¥￥]?\s*(\d+)/, 1e9) ??
-      o.budget;
+  if (s.kind === "ledger") {
+    const match = text.match(
+      /预算\s*(?:设为|为|是|改为|改到|设成|设置为|设置成|改成|调整为|调整到|[：:])?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?!\d|,\d|\.\d|万|千)/,
+    );
+    if (match) {
+      const amount = Number(match[1].replaceAll(",", "") + (match[2] ?? ""));
+      if (amount <= 1e9) o.budget = amount;
+    }
+  }
   if (s.kind === "focus") {
-    if (!/^(?:把)?(?:短)?休息[^，。]*$/.test(text))
+    const focusText = text
+      .replace(/(?:短|长)?(?:休息|间隔|break)[^\d，。；,;]{0,8}\d+\s*(?:分钟|min)?/gi, "")
+      .replace(/\d+\s*分钟休息/g, "");
+    if (focusText)
       o.minutes =
         numberIn(
-          text,
+          focusText,
           /(?:专注|工作|倒计时|番茄[^，。]{0,3}?)?(?:时间|时长)?(?:改成|改到|改为|为|是|设为|设置为)?\s*(\d{1,3})\s*(?:分钟|min)/i,
           180,
         ) ?? o.minutes;
@@ -273,10 +281,19 @@ export function planApp({ prompt, style, scores, previous, sheet }: PlanInput): 
     prompt.split(/[，,。；;]?\s*(?:字段|表头|列名|每条记录|自定义字段|columns?:|fields?:)/i)[0] || prompt;
   const forceGeneric = !!sheet || /疫苗|接种|电影清单|观影|电影列表|片单/.test(baseText);
   const intent = forceGeneric ? "generic" : route(baseText, scores);
+  const replacement = baseText.match(/(?:替换成|改成一个|换成一个)([^，。；;\n]+)/)?.[1];
   const reset =
     !previous ||
     !!sheet ||
-    /(?:重新(?:帮我)?做|改做|替换成|改成一个|换成一个|重做一个|重新生成一个|start over)/i.test(prompt);
+    /(?:重新(?:帮我)?做|改做|重做一个|重新生成一个|start over)/i.test(prompt) ||
+    (!!replacement &&
+      mentions(replacement, intent) &&
+      !/(布局|视图|模式|风格|主题|样式|字段|颜色|展示)$/.test(replacement) &&
+      !(
+        intent === "kanban" &&
+        previous.sections[0].view !== "special" &&
+        !/项目管理|项目看板|新应用/.test(replacement)
+      ));
   let plan: Blueprint;
   if (reset) {
     const primary = customized(intent, prompt);
@@ -337,11 +354,16 @@ export function planApp({ prompt, style, scores, previous, sheet }: PlanInput): 
     );
     const add = extensions.slice(0, 6 - plan.sections.length).map((x) => customized(x.kind, prompt));
     plan.sections.push(...add);
-    if (!add.length && !removePages.length) {
-      customizeFields(target, prompt, true);
-      setFeatures(target, prompt);
-      if (/(示例数据|默认数据|选项|初始数据|任务包括|习惯包括)/.test(prompt)) sampleData(target, prompt);
-    }
+    // Page changes and updates to the current page can share one request.
+    // An independent board/calendar must not change the current view.
+    const editText = omitPageNames(
+      prompt,
+      [...add, ...removePages].map((s) => s.kind),
+    );
+    customizeFields(target, editText, true);
+    setFeatures(target, editText);
+    if (/(示例数据|默认数据|选项|初始数据|任务包括|习惯包括)/.test(editText))
+      sampleData(target, editText);
     if (title && !/字段|列名|按钮|选项/.test(prompt)) {
       plan.name = title;
       plan.sections[0].title = title;
@@ -371,16 +393,25 @@ export function planApp({ prompt, style, scores, previous, sheet }: PlanInput): 
         if (s.options[k] !== old.options[k])
           actions.push((s.options[k] ? "开启" : "关闭") + featureLabels[k]);
       }
-      for (const f of s.fields)
-        if (!old.fields.find((x) => x.key === f.key)) actions.push("添加「" + f.label + "」字段");
-      if (!actions.length && JSON.stringify(s.fields) !== JSON.stringify(old.fields))
+      const beforeFields = actions.length;
+      for (const f of s.fields) {
+        const prior = old.fields.find((x) => x.key === f.key);
+        if (!prior) actions.push("添加「" + f.label + "」字段");
+        else if (prior.label !== f.label)
+          actions.push("将「" + prior.label + "」改名为「" + f.label + "」");
+      }
+      for (const f of old.fields)
+        if (!s.fields.some((x) => x.key === f.key)) actions.push("移除「" + f.label + "」字段");
+      if (beforeFields === actions.length && JSON.stringify(s.fields) !== JSON.stringify(old.fields))
         actions.push("更新表单字段");
       if (s.options.minutes !== old.options.minutes || s.options.rest !== old.options.rest)
         actions.push("调整为专注 " + s.options.minutes + " 分钟，休息 " + s.options.rest + " 分钟");
       if (s.options.budget !== old.options.budget) actions.push("设置预算为 " + s.options.budget + " 元");
       if (s.options.art !== old.options.art) actions.push("更换背景");
     }
-    if (plan.sections.length < previous.sections.length) actions.push("移除指定页面");
+    for (const old of previous.sections) {
+      if (!plan.sections.some((s) => s.id === old.id)) actions.push("移除「" + old.title + "」页面");
+    }
     if (JSON.stringify(result) === JSON.stringify(blueprintSchema.parse(previous))) {
       throw new Error(
         "这次没有识别出可执行的修改。试试「改成深色模式」「加一个番茄钟页面」，或切到大模型继续。",

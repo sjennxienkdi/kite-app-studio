@@ -20,6 +20,7 @@ export function proposal(draft: Blueprint, edit: boolean, protectedData = false)
         .filter(([, v]) => v === true)
         .map(([k]) => k),
       ...(s.kind === "focus" ? { minutes: s.options.minutes, rest: s.options.rest } : {}),
+      ...(s.kind === "ledger" ? { budget: s.options.budget } : {}),
       columns: s.fields.map((f) => ({ label: f.label, type: f.type, choices: f.options })),
     })),
   });
@@ -83,7 +84,7 @@ export function refine(
   }
   return {
     plan: blueprintSchema.parse(plan),
-    summary: patch.summary || result.summary,
+    summary: edit ? result.summary : patch.summary || result.summary,
     notes: result.notes,
   };
 }

@@ -200,3 +200,118 @@ test("untrusted plans cannot override reserved fields or repeat page IDs", () =>
     assert.equal(blueprintSchema.safeParse({ ...valid, sections: [sample] }).success, false, key);
   }
 });
+
+test("a style or layout request keeps the current app, only a clear product switch replaces it", () => {
+  const old = plan("给我一个阅读清单，支持评分").plan;
+  const dark = plan("换成一个深色主题", old).plan;
+  assert.deepEqual(dark.sections, old.sections);
+  assert.equal(dark.name, old.name);
+  assert.equal(dark.look, "dark");
+  assert.equal(first("改成一个看板布局", dark).kind, "reading");
+  assert.equal(first("改成一个看板布局", dark).view, "board");
+  assert.equal(first("改成一个记账本", dark).kind, "ledger");
+  assert.equal(first("重新做一个专注计时器", dark).kind, "focus");
+});
+
+test("compound edits keep fields, features and pages independent", () => {
+  const old = plan("做一个任务清单，不要搜索").plan;
+  const edit = plan("改成深色，加一个标签字段和番茄钟，开启搜索和 CSV 导出", old);
+  const [tasks, focus] = edit.plan.sections;
+  assert.equal(edit.plan.look, "dark");
+  assert.equal(tasks.kind, "tasks");
+  assert.equal(focus.kind, "focus");
+  assert.equal(tasks.options.export, true);
+  assert.equal(tasks.options.search, true);
+  assert.deepEqual(
+    tasks.fields.map((f) => f.label),
+    ["任务名称", "分类", "优先级", "截止日期", "标签"],
+  );
+  assert.deepEqual(
+    focus.fields.map((f) => f.label),
+    ["名称"],
+  );
+  assert.match(edit.summary, /标签/);
+  assert.match(edit.summary, /CSV/);
+  const clean = plan("移除番茄钟，再添加一个难度字段并关闭搜索", edit.plan);
+  assert.equal(clean.plan.sections.length, 1);
+  assert.equal(clean.plan.sections[0].fields.at(-1)?.label, "难度");
+  assert.equal(clean.plan.sections[0].options.search, false);
+  const two = plan("加一个独立看板页面", old).plan;
+  assert.equal(two.sections[0].view, "list");
+  assert.equal(two.sections[1].view, "board");
+});
+
+test("removing a custom column must never recycle its stored values under a different label", () => {
+  const a = plan("给我做一个项目看板").plan;
+  const b = plan("增加难度字段，并增加一个工时字段", a).plan;
+  const key = b.sections[0].fields.find((f) => f.label === "难度")!.key;
+  const c = plan("删掉难度字段", b);
+  const d = plan("添加评分字段", c.plan).plan;
+  assert.ok(!d.sections[0].fields.some((f) => f.key === key));
+  assert.match(c.summary, /移除.*难度/);
+  const e = plan("把工时字段改名为耗时", d).plan;
+  assert.equal(
+    e.sections[0].fields.find((f) => f.label === "耗时")?.key,
+    b.sections[0].fields.find((f) => f.label === "工时")?.key,
+  );
+});
+
+test("budgets accept spacing, currency and edit verbs; unrelated apps do not claim budget changes", () => {
+  const a = plan("做一个记账本，预算 3000 元").plan;
+  assert.equal(a.sections[0].options.budget, 3000);
+  const b = plan("把预算改到 ￥4,200.50 元", a);
+  assert.equal(b.plan.sections[0].options.budget, 4200.5);
+  assert.match(b.summary, /4200.5/);
+  assert.equal(JSON.parse(proposal(b.plan, true)).pages[0].budget, 4200.5);
+  assert.equal(first("月度预算调整为 0 元", b.plan).options.budget, 0);
+  assert.throws(() => plan("预算改为 6000 元", plan("今日待办清单").plan), /没有识别/);
+});
+
+test("compose edit summaries only report changes actually made to the plan", () => {
+  const change = plan("改成深色", plan("做待办清单").plan);
+  const draft = refine(
+    change,
+    JSON.stringify({ tool: "compose", summary: "已开通短信和推送提醒" }),
+    "改成深色",
+    "auto",
+    true,
+  )!;
+  assert.equal(draft.summary, change.summary);
+});
+
+test("a ledger keeps its identity through a combined budget, column, timer and dark board edit", () => {
+  const a = plan("家庭月度记账本，预算 3000 元，支持搜索和 CSV 导出").plan;
+  assert.equal(a.sections[0].options.budget, 3000);
+  const b = plan("加一个番茄钟，并把预算设为 2500 元、新增支付方式字段", a);
+  assert.deepEqual(
+    b.plan.sections.map((s) => s.kind),
+    ["ledger", "focus"],
+  );
+  assert.equal(b.plan.sections[0].options.budget, 2500);
+  assert.deepEqual(
+    b.plan.sections[0].fields.slice(-1).map((f) => f.label),
+    ["支付方式"],
+  );
+  assert.match(b.summary, /支付方式/);
+  assert.match(b.summary, /2500/);
+  const c = plan("把这个页面换成一个深色看板", b.plan).plan;
+  assert.equal(c.look, "dark");
+  assert.deepEqual(
+    c.sections.map((s) => s.id),
+    a.sections.map((s) => s.id).concat("focus"),
+  );
+  assert.equal(c.sections[0].view, "board");
+  assert.equal(c.sections[0].options.budget, 2500);
+  assert.equal(c.sections[0].fields.at(-1)?.key, b.plan.sections[0].fields.at(-1)?.key);
+  const d = plan("不需要统计概览，同时支持微信支付", c);
+  assert.equal(d.plan.sections[0].options.stats, false);
+  assert.match(d.notes.join(""), /支付/);
+});
+
+test("changing only the rest interval in a multi-part edit keeps focus duration", () => {
+  const a = plan("番茄钟，专注 40 分钟，休息 5 分钟").plan;
+  const b = first("休息改成 10 分钟，同时换成深色", a);
+  assert.equal(b.options.rest, 10);
+  assert.equal(b.options.minutes, 40);
+  assert.equal(first("改成 8 分钟休息，背景使用海景", a).options.minutes, 40);
+});

@@ -67,6 +67,15 @@ export function rankIntents(prompt: string, scores: Scores) {
     .sort((a, b) => b.score - a.score);
 }
 
+export function mentions(prompt: string, kind: Kind) {
+  return signals[kind].test(prompt);
+}
+
+export function omitPageNames(prompt: string, pages: Kind[]) {
+  for (const kind of pages) prompt = prompt.replace(signals[kind], "");
+  return prompt;
+}
+
 export function route(prompt: string, scores: Scores) {
   const rank = rankIntents(prompt, scores);
   const [first, second] = rank;

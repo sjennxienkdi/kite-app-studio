@@ -64,3 +64,43 @@ test("stale windows cannot silently adopt a different window's base version", as
   assert.equal(a.version, 1);
   assert.equal(version, 1);
 });
+
+test("switching versions waits for all queued writes including subsequent changes", async () => {
+  const releases = [0, 1].map(() => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  });
+  const steps: number[] = [];
+  const writer = createWriter("drain", 0, async (_id, input) => {
+    await releases[input.base].promise;
+    steps.push(input.base + 1);
+    return { version: input.base + 1 };
+  });
+  const one = writer.write({ clear: false, changes: { n: "1" } });
+  const waiting = writer.settle().then(() => steps.push(3));
+  const two = writer.write({ clear: false, changes: { n: "2" } });
+  releases[0].resolve();
+  await one;
+  assert.deepEqual(steps, [1]);
+  releases[1].resolve();
+  await Promise.all([waiting, two]);
+  assert.deepEqual(steps, [1, 2, 3]);
+});
+
+test("a failed write blocks a version switch until the unsaved changes have been retried", async () => {
+  let failed = true;
+  const writer = createWriter("failed-switch", 0, async (_id, input) => {
+    if (failed) throw new APIError(400, "failed");
+    assert.deepEqual({ ...input.changes }, { n: "keep" });
+    return { version: 1 };
+  });
+  await assert.rejects(writer.write({ clear: false, changes: { n: "keep" } }));
+  await assert.rejects(writer.settle(), /未保存/);
+  failed = false;
+  await writer.write({ clear: false, changes: {} });
+  await writer.settle();
+  assert.equal(writer.version, 1);
+});

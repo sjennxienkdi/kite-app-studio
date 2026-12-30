@@ -53,6 +53,12 @@ export function createWriter(id: string, initial: number, send = api.update) {
   }
   return {
     write,
+    // A version switch must not unmount the only frame holding pending data.
+    // More writes can join the queue while an earlier one is in flight.
+    async settle() {
+      while (queues.has(id)) await queues.get(id);
+      if (unsaved) throw new Error("仍有应用数据未保存，请在预览中重新保存。");
+    },
     get busy() {
       return queues.has(id);
     },

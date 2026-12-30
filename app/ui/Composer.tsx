@@ -67,6 +67,7 @@ export function Composer({
   onStop,
   placeholder,
   disabled = false,
+  submitBlocked = false,
 }: {
   prefs: Prefs;
   draft: string;
@@ -77,6 +78,7 @@ export function Composer({
   onStop?: () => void;
   placeholder?: string;
   disabled?: boolean;
+  submitBlocked?: boolean;
 }) {
   const { model, models, setModel, style, setStyle } = prefs;
   const input = useRef<HTMLTextAreaElement>(null);
@@ -113,7 +115,7 @@ export function Composer({
     }
   };
   function submit() {
-    if (running || disabled || parsing) return;
+    if (running || disabled || parsing || submitBlocked) return;
     if (!draft.trim()) {
       setError("先写下想做的应用，或选一个下方的灵感。");
       input.current?.focus();
@@ -255,7 +257,7 @@ export function Composer({
               type="button"
               className="primary generate"
               onClick={submit}
-              disabled={disabled || parsing || !model || (studio && !draft.trim())}
+              disabled={disabled || submitBlocked || parsing || !model || (studio && !draft.trim())}
               aria-label={studio ? "发送修改需求" : "生成应用"}
             >
               {studio ? (

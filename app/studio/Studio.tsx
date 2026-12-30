@@ -118,6 +118,7 @@ export default function Studio({
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [small, setSmall] = useState(false);
   const [mobileChat, setMobileChat] = useState(false);
+  const [mobileUpdate, setMobileUpdate] = useState(false);
   const [reload, setReload] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [status, setStatus] = useState<SaveStatus>("saved");
@@ -133,6 +134,7 @@ export default function Studio({
   const mounted = useRef(true);
   const log = useRef<HTMLDivElement>(null);
   const initialTask = useRef(initial);
+  const beforeSwitch = useRef<(() => Promise<void>) | null>(null);
   const current = project && latest(project);
   const html = useMemo(() => (current ? compile(current.output) : ""), [current]);
   const busy = !!run || saving;
@@ -153,10 +155,27 @@ export default function Studio({
     }
   };
   const dataPending = status === "error" || status === "saving";
-  const locked = dirty !== null || busy || dataPending;
+  const outdated = status === "outdated";
+  const blocked = dataPending || outdated;
+  const guardLeave = dirty !== null || busy || dataPending;
+  const locked = guardLeave || outdated;
+  const canFix = prefs.model !== "local" && prefs.models.length > 0;
+  const showPreview = () => {
+    setMobileChat(false);
+    setTab("preview");
+  };
+  const showCode = () => {
+    setMobileChat(false);
+    setTab("code");
+  };
   const failInfo = useCallback((text: string) => notify(text, { error: true }), [notify]);
 
   async function commit(title: string, version: Revision) {
+    if (current) {
+      if (!beforeSwitch.current) throw new Error("请先等待预览加载完成。");
+      await beforeSwitch.current();
+      if (!mounted.current) return;
+    }
     const { updated } = await api.commit({
       id,
       name: title,
@@ -171,9 +190,8 @@ export default function Studio({
       updated,
       versions: [...(project?.versions ?? []), version],
     });
-    setTab("preview");
-    setMobileChat(false);
-    setStatus("saved");
+    showPreview();
+    setMobileUpdate(true);
     setRuntime("");
     setHistoryId("");
     setPanel(null);
@@ -183,9 +201,9 @@ export default function Studio({
   }
   async function build(input: BuildInput) {
     if (abort.current || saving) return;
-    if (dataPending) {
-      failInfo("请先等待应用数据保存成功。");
-      setTab("preview");
+    if (blocked) {
+      failInfo(outdated ? "请先载入最新数据。" : "请先等待应用数据保存成功。");
+      showPreview();
       return;
     }
     if (dirty !== null) {
@@ -200,6 +218,7 @@ export default function Studio({
     };
     setFailure(undefined);
     setDraft("");
+    setMobileUpdate(false);
     setTab("preview");
     setMobileChat(false);
     update({ step: "understand", detail: "正在读取需求" });
@@ -237,8 +256,10 @@ export default function Studio({
     mounted.current = true;
     const task = setTimeout(() => {
       if (initialTask.current) {
+        const input = initialTask.current;
+        initialTask.current = undefined;
         onStarted();
-        void build(initialTask.current);
+        void build(input);
       } else void load();
     }, 0);
     return () => {
@@ -250,13 +271,14 @@ export default function Studio({
   useEffect(() => {
     const el = log.current;
     if (el) el.scrollTop = el.scrollHeight;
+    if (mobileChat) setMobileUpdate(false);
   }, [project?.versions.length, !!run, failure, mobileChat]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector("dialog[open]")) setExpanded(false);
     };
     const guard = (e: BeforeUnloadEvent) => {
-      if (locked) {
+      if (guardLeave) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -267,7 +289,7 @@ export default function Studio({
       window.removeEventListener("keydown", key);
       window.removeEventListener("beforeunload", guard);
     };
-  }, [locked]);
+  }, [guardLeave]);
   useEffect(() => {
     if (change?.id !== id || !change.name) return;
     const name = change.name;
@@ -276,7 +298,7 @@ export default function Studio({
   }, [change, id]);
   useEffect(() => {
     leaveGuard.current = () =>
-      !locked ||
+      !guardLeave ||
       window.confirm(
         dataPending
           ? "应用数据尚未保存，离开可能丢失本次操作。确认离开吗？"
@@ -285,9 +307,14 @@ export default function Studio({
     return () => {
       leaveGuard.current = null;
     };
-  }, [leaveGuard, locked, dataPending]);
+  }, [leaveGuard, guardLeave, dataPending]);
   const retry = () => {
-    if (failure) void build({ ...failure.input, model: prefs.model || failure.input.model });
+    if (failure && !blocked)
+      void build({
+        ...failure.input,
+        prompt: draft.trim() || failure.input.prompt,
+        model: prefs.model || failure.input.model,
+      });
   };
   async function download() {
     if (!project || exporting) return;
@@ -303,8 +330,10 @@ export default function Studio({
   }
   async function saveSource() {
     if (dirty === null || busy || !project) return;
-    if (dataPending) {
-      setEditError("请先在预览中确认应用数据已保存。");
+    if (blocked) {
+      setEditError(
+        outdated ? "请先在预览中载入最新数据，代码草稿将会保留。" : "请先在预览中确认应用数据已保存。",
+      );
       return;
     }
     setSaving(true);
@@ -394,11 +423,7 @@ export default function Studio({
     }
   }
   function fix() {
-    if (!runtime || !current || busy) return;
-    if (prefs.model === "local") {
-      failInfo("端侧模式不能修复自定义代码，请手动编辑，或选择大模型后再修复。");
-      return;
-    }
+    if (!runtime || !current || locked || !canFix) return;
     void build({
       model: prefs.model,
       prompt: "请修复预览中的运行错误，保留原功能。错误信息为 " + runtime,
@@ -602,7 +627,7 @@ export default function Studio({
                 <p className="agent-note" role="alert">
                   {failure.reason}
                 </p>
-                <button className="retry" onClick={retry}>
+                <button className="retry" onClick={retry} disabled={blocked || busy}>
                   <RotateCcw size={15} />
                   重新生成
                 </button>
@@ -610,6 +635,19 @@ export default function Studio({
             )}
           </div>
           <div className="chat-footer">
+            {outdated || status === "error" ? (
+              <button className="chat-attention" onClick={showPreview}>
+                <CircleAlert size={16} />
+                {outdated ? "另一窗口已有更新，去预览载入最新数据" : "数据未保存，去预览重试"}
+              </button>
+            ) : (
+              dirty !== null && (
+                <button className="chat-attention" onClick={showCode}>
+                  <CodeXml size={16} />
+                  返回代码，保存或取消修改
+                </button>
+              )
+            )}
             {current && !locked && !failure && (
               <div className="suggestions">
                 {suggestions(current).map((t) => (
@@ -627,12 +665,12 @@ export default function Studio({
             )}
             <Composer
               studio
-              prefs={{ ...prefs, style: "auto" }}
+              prefs={{ ...prefs, style: failure?.input.style ?? "auto" }}
               draft={draft}
               setDraft={setDraft}
               running={!!run}
               onStop={run?.progress.step === "save" ? undefined : () => abort.current?.abort()}
-              onSubmit={build}
+              onSubmit={(input) => build({ ...input, sheet: failure?.input.sheet })}
               placeholder={
                 dirty !== null
                   ? "保存或取消代码编辑后再继续"
@@ -641,6 +679,7 @@ export default function Studio({
                     : "描述你想创建的应用…"
               }
               disabled={dirty !== null || saving}
+              submitBlocked={blocked}
             />
             <div className="footnote">数据保存在本机 · Enter 发送</div>
           </div>
@@ -686,7 +725,7 @@ export default function Studio({
             <div className="work-controls">
               <IconButton
                 label="重新加载预览"
-                disabled={!current || dataPending}
+                disabled={!current || blocked || busy}
                 onClick={() => {
                   setRuntime("");
                   setReload((x) => x + 1);
@@ -715,12 +754,32 @@ export default function Studio({
               </IconButton>
             </div>
           </div>
+          {current && mobileUpdate && tab === "preview" && !busy && !runtime && !blocked && (
+            <div className={"mobile-update" + (current.notes?.length ? " has-note" : "")} role="status">
+              <button className="update-detail" onClick={() => setMobileChat(true)}>
+                <strong>v{versions.length}</strong>
+                <span>{current.notes?.at(-1) || current.summary}</span>
+                <small>详情</small>
+              </button>
+              <IconButton label="关闭版本提示" onClick={() => setMobileUpdate(false)}>
+                <X size={14} />
+              </IconButton>
+            </div>
+          )}
           {runtime && (
             <div className="inline-error studio-warning" role="alert">
               <span>预览出错 · {runtime}</span>
-              <button onClick={fix} disabled={busy}>
-                让 AI 修复
-              </button>
+              {canFix && (
+                <button onClick={fix} disabled={locked}>
+                  让 AI 修复
+                </button>
+              )}
+              {tab === "preview" && <button onClick={showCode}>查看代码</button>}
+              {!canFix && versions.length > 1 && (
+                <button onClick={() => history(versions.at(-2))} disabled={locked}>
+                  查看上一版
+                </button>
+              )}
               <IconButton label="关闭提醒" onClick={() => setRuntime("")}>
                 <X />
               </IconButton>
@@ -754,6 +813,8 @@ export default function Studio({
                   projectId={id}
                   html={html}
                   reload={reload}
+                  beforeSwitch={beforeSwitch}
+                  frozen={saving || run?.progress.step === "save"}
                   onProblem={setRuntime}
                   onStatus={setStatus}
                   onToast={failInfo}

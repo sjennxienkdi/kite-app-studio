@@ -294,3 +294,32 @@ test("CSV board uses existing stage options and falls back to a separate stage w
     }
   }
 });
+
+test("a spoken budget change takes precedence over the manual budget from another plan", () => {
+  const before = from(makeSection("ledger"));
+  const key = "kite:records:ledger:budget";
+  const original = mount(before);
+  let saved = "";
+  try {
+    original.click("设置月度预算");
+    original.change("每月预算", "3777");
+    original.click("保存预算");
+    saved = original.localStorage.getItem(key)!;
+  } finally {
+    original.close();
+  }
+  const styled = planApp({ prompt: "改为深色", scores: {}, style: "auto", previous: before }).plan;
+  const after = planApp({ prompt: "预算改为 6800 元", scores: {}, style: "auto", previous: styled }).plan;
+  for (const [plan, expected] of [
+    [styled, /3,777\.00/],
+    [after, /6,800\.00/],
+    [before, /3,777\.00/],
+  ] as const) {
+    const f = mount(plan, { [key]: saved });
+    try {
+      assert.match(f.document.querySelector("main")!.textContent!, expected);
+    } finally {
+      f.close();
+    }
+  }
+});
