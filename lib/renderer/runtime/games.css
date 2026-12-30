@@ -1,0 +1,146 @@
+.game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.game-title {
+  text-align: center;
+  display: grid;
+  gap: 8px;
+}
+.game > .stack {
+  width: min(100%, 510px);
+}
+.game.drawing > .stack {
+  width: min(100%, 970px);
+}
+.tile-grid {
+  display: grid;
+  gap: clamp(7px, 1.4vw, 14px);
+  grid-template-columns: repeat(4, 1fr);
+}
+.tile {
+  aspect-ratio: 1/1.02;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
+  color: white;
+  border-radius: 17px;
+  padding: 0;
+  font-size: clamp(26px, 5vw, 41px);
+  border: 0;
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.tile:hover {
+  background: var(--accent);
+}
+.tile.matched,
+.tile.revealed {
+  background: var(--card);
+  box-shadow: 0 3px var(--line);
+  opacity: 1;
+}
+.tile.matched {
+  background: var(--tint);
+}
+.centered {
+  justify-content: center;
+  gap: 17px;
+}
+.wheel-wrap {
+  position: relative;
+  justify-self: center;
+  margin: 10px 0;
+}
+.wheel-wrap::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  margin-left: -12px;
+  top: -6px;
+  border: 12px solid transparent;
+  border-top: 36px solid var(--ink);
+}
+.dial {
+  position: relative;
+  width: min(330px, 78vw);
+  aspect-ratio: 1;
+  border: 7px solid var(--card);
+  box-shadow:
+    var(--sh),
+    0 0 0 1px var(--line);
+  border-radius: 100%;
+  overflow: hidden;
+}
+.dial b {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  padding-top: 12%;
+  writing-mode: vertical-rl;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  color: #202a37;
+  font-size: 14px;
+}
+.study {
+  display: grid;
+  text-align: center;
+  gap: 12px;
+  padding: 30px;
+}
+.study h2 {
+  margin: 15px 0 24px;
+  font-size: 24px;
+}
+.study button {
+  white-space: normal;
+  padding: 11px;
+}
+.correct {
+  color: var(--good);
+  border-color: currentColor;
+}
+.incorrect {
+  color: var(--bad);
+  border-color: currentColor;
+}
+.calculator > .stack {
+  max-width: 360px;
+}
+.calc {
+  text-align: right;
+}
+.calc output {
+  font-size: 39px;
+  font-variant-numeric: tabular-nums;
+}
+.calc > span {
+  min-height: 24px;
+}
+.pad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+}
+.pad button {
+  background: var(--sub);
+  font-size: 19px;
+  min-height: 54px;
+}
+.pad .accent {
+  background: var(--tint);
+}
+.drawing canvas {
+  width: 100%;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  touch-action: none;
+  cursor: crosshair;
+}
+.drawing input[type="range"] {
+  accent-color: var(--color);
+  width: 120px;
+  padding: 0;
+}

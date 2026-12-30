@@ -1,0 +1,86 @@
+import { z } from "zod";
+import { blueprintSchema, LIMITS, looks, type StorageState } from "./blueprint";
+
+export const idSchema = z.string().uuid();
+const html = z.string().trim().min(1).max(LIMITS.html);
+export const generationSchema = z
+  .object({
+    model: z.string().min(1).max(180),
+    task: z.enum(["code", "compose"]).optional(),
+    prompt: z.string().trim().min(1).max(LIMITS.prompt),
+    style: z.enum(["auto", ...looks]),
+    previous: html.optional(),
+    diagnostic: z.string().max(1600).optional(),
+    sheet: z
+      .object({
+        filename: z.string().max(256),
+        columns: z.array(z.string().max(28)).max(16),
+        rows: z.array(z.array(z.string().max(3000)).max(16)).max(50),
+      })
+      .optional(),
+  })
+  .strict();
+export type ModelRequest = z.infer<typeof generationSchema>;
+export type StreamEvent =
+  | { type: "delta"; text: string }
+  | { type: "error"; message: string }
+  | { type: "done" };
+export type Settings = { product: string; models: string[]; defaultModel: string; version: string };
+export type Snapshot = { state: StorageState; version: number };
+export type Patch = { clear: boolean; changes: Record<string, string | null> };
+export type StateUpdate = Patch & { base: number; operationId?: string };
+
+export const revisionSchema = z
+  .object({
+    id: idSchema,
+    created: z.number().int().nonnegative().safe(),
+    request: z.string().min(1).max(LIMITS.prompt),
+    summary: z.string().max(1500),
+    engine: z.enum(["bge", "lite", "model", "manual", "template", "design", "restore"]),
+    modelName: z.string().max(180).optional(),
+    notes: z.array(z.string().max(600)).max(8).optional(),
+    output: z.discriminatedUnion("type", [
+      z.object({ type: z.literal("app"), plan: blueprintSchema }).strict(),
+      z.object({ type: z.literal("code"), html }).strict(),
+    ]),
+  })
+  .strict();
+export const commitSchema = z
+  .object({
+    id: idSchema,
+    name: z.string().trim().min(1).max(60),
+    base: idSchema.nullable(),
+    revision: revisionSchema,
+  })
+  .strict();
+export type Commit = z.infer<typeof commitSchema>;
+export const renameSchema = z.object({ name: z.string().trim().min(1).max(60) }).strict();
+export const storageSchema = z
+  .record(
+    z
+      .string()
+      .max(300)
+      .refine((k) => !["__proto__", "constructor", "prototype"].includes(k)),
+    z.string().max(LIMITS.data),
+  )
+  .refine((x) => Object.keys(x).length <= 300 && JSON.stringify(x).length <= LIMITS.data);
+// The portable document intentionally has no destination project ID.
+export const backupLimit = 20_000_000;
+export const backupSchema = z
+  .object({
+    format: z.literal("kite.project"),
+    version: z.literal(1),
+    name: renameSchema.shape.name,
+    versions: z.array(revisionSchema).min(1).max(500),
+    state: storageSchema,
+  })
+  .strict();
+export type ProjectBackup = z.infer<typeof backupSchema>;
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}

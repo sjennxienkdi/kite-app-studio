@@ -1,0 +1,52 @@
+{
+  "name": "kite-app-studio",
+  "version": "1.0.0",
+  "description": "Local-first AI app builder with live previews and versioned projects",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.16.0 || >=24.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false server/index.ts --dev",
+    "build": "tsc --noEmit && vite build",
+    "start": "tsx server/index.ts",
+    "preview": "tsx server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "model:index": "node scripts/model/index.mjs",
+    "notices": "node scripts/notices.mjs",
+    "package:local": "npm run build && node scripts/package-local.mjs",
+    "format": "prettier --write app lib server tests scripts \"public/model/*.mjs\" vite.config.ts index.html package.json tsconfig.json",
+    "format:check": "prettier --check app lib server tests scripts \"public/model/*.mjs\" vite.config.ts index.html package.json tsconfig.json",
+    "test:live": "tsx scripts/live-check.ts"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/theme-one-dark": "^6.1.3",
+    "@codemirror/view": "^6.44.5",
+    "@types/node": "^24.0.0",
+    "acorn": "8.16.0",
+    "lucide-react": "^1.31.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "tsx": "4.22.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^28.0.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
+    "esbuild": "0.28.0",
+    "jsdom": "^28.0.0",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3",
+    "vite": "8.0.13"
+  }
+}

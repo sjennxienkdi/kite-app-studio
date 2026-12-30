@@ -1,0 +1,202 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { planApp } from "../lib/agent/planner";
+import { refine, proposal } from "../lib/agent/compose";
+import { rankIntents, route } from "../lib/agent/router";
+import { readSheet } from "../lib/agent/import";
+import { extractTitle } from "../lib/agent/style";
+import { applyPatch, checkHTML, parseDocument } from "../lib/agent/code";
+import { blueprintSchema, type Blueprint, type Scores } from "../lib/domain/blueprint";
+import { ideas, samplePlan, samples } from "../app/home/samples";
+import { makeSection } from "../lib/agent/catalog";
+
+const plan = (prompt: string, previous?: Blueprint) =>
+  planApp({ prompt, previous, style: "auto", scores: {} });
+const first = (prompt: string, previous?: Blueprint) => plan(prompt, previous).plan.sections[0];
+
+test("the device encoder uses its checked-in weights and a matching intent index", async () => {
+  const folder = new URL("../public/model/", import.meta.url);
+  const read = (file: string) => readFileSync(new URL(file, folder));
+  const binary = (file: string) => Uint8Array.from(read(file)).buffer;
+  const { createEncoder, similarities } = await import(new URL("bge.mjs", folder).href);
+  const encode = createEncoder(
+    JSON.parse(read("vocab.json").toString()),
+    binary("lexicon.q4"),
+    binary("encoder.q4"),
+  );
+  const vectors = new Float32Array(binary("intents.f32")),
+    labels = JSON.parse(read("intents.json").toString());
+  assert.equal(labels.length * 512, vectors.length);
+  assert.equal(new Set(labels).size, 24);
+  for (const [prompt, expected] of [
+    ["番茄时钟，专心学习", "focus"],
+    ["记录每天花了多少钱", "ledger"],
+    ["管理所有客户的联系方式", "contacts"],
+  ]) {
+    const v = encode(prompt);
+    assert.equal(v.length, 512);
+    assert.ok(Math.abs(Math.hypot(...v) - 1) < 1e-5);
+    const scores: Scores = similarities(v, vectors, labels);
+    assert.equal(
+      route(prompt, scores),
+      expected,
+      prompt + " " + JSON.stringify(rankIntents(prompt, scores).slice(0, 2)),
+    );
+  }
+});
+
+test("gallery projects and all homepage shortcuts point to the correct product", () => {
+  for (const sample of samples)
+    assert.equal(blueprintSchema.parse(samplePlan(sample)).sections[0].kind, sample.kind);
+  const expected = [
+    "tasks",
+    "ledger",
+    "focus",
+    "gallery",
+    "habit",
+    "kanban",
+    "reading",
+    "memory",
+    "shop",
+    "journal",
+    "picker",
+    "drawing",
+  ];
+  ideas.flat().forEach(({ text }, i) => assert.equal(first(text).kind, expected[i], text));
+});
+test("the planner composes multiple pages, prefers explicit settings and preserves the input on edit", () => {
+  const v1 = plan(
+    "做一个名为「星辰」的待办清单，加一个番茄钟页面，专注 45 分钟，休息 8 分钟，深色模式",
+  ).plan;
+  assert.equal(v1.name, "星辰");
+  assert.equal(v1.look, "dark");
+  assert.equal(v1.sections.length, 2);
+  const focus = v1.sections.find((s) => s.kind === "focus");
+  assert.equal(focus?.options.minutes, 45);
+  assert.equal(focus?.options.rest, 8);
+  const copy = structuredClone(v1);
+  const v2 = plan("给待办清单换成薄荷绿色，增加负责人字段和 CSV 导出", v1).plan;
+  assert.equal(v2.accent, "#119978");
+  const task = v2.sections.find((s) => s.kind === "tasks")!;
+  assert.equal(task.options.export, true);
+  assert.equal(task.fields.filter((f) => f.label === "负责人").length, 1);
+  assert.deepEqual(copy, v1);
+  const v3 = plan("移除番茄钟页面", v2).plan;
+  assert.deepEqual(
+    v3.sections.map((s) => s.kind),
+    ["tasks"],
+  );
+  assert.equal(first("改成看板布局", v3).view, "board");
+  assert.throws(() => plan("来点灵感", v3), /没有识别/);
+});
+test("custom choices, actual initial entries, empty data, budget and visual override", () => {
+  const tasks = first("做一个清单式待办，分类分为家人、工作、运动，支持搜索");
+  assert.deepEqual(tasks.fields.find((f) => f.key === "category")?.options, ["家人", "工作", "运动"]);
+  const habit = first("习惯打卡，习惯包括喝水、早睡、运动");
+  assert.equal(habit.initialData, "specified");
+  assert.deepEqual(
+    habit.rows.map((r) => r.title),
+    ["喝水", "早睡", "运动"],
+  );
+  assert.deepEqual(first("做一个待办清单，不要示例数据").rows, []);
+  assert.equal(first("记账本，每月预算为 3500 元").options.budget, 3500);
+  assert.equal(planApp({ prompt: "做一个深色记账应用", style: "paper", scores: {} }).plan.look, "paper");
+  assert.equal(extractTitle("制作一个叫做「桥」的应用"), "桥");
+});
+test("non-catalog requests can create custom fields, with independent keys and validation", () => {
+  const app = first("做一个宠物寄养登记表，字段包括宠物名字、天数、价格、电话、备注，支持搜索和导出");
+  assert.equal(app.fields[0].key, "title");
+  assert.deepEqual(
+    app.fields.map((x) => x.type),
+    ["text", "number", "number", "tel", "textarea"],
+  );
+  assert.equal(app.options.export, true);
+  const custom = first("电影清单，支持搜索");
+  assert.equal(custom.item, "电影");
+  const v1 = plan("做一个待办清单").plan;
+  const v2 = plan("新增一列客户昵称字段", v1).plan;
+  assert.ok(v2.sections[0].fields.some((f) => f.label === "客户昵称"));
+  const v3 = plan("删除客户昵称字段", v2).plan;
+  assert.ok(!v3.sections[0].fields.some((f) => f.label === "客户昵称"));
+});
+test("CSV handles escaped quotes, embedded delimiters and newlines, and empty end cells", () => {
+  const sheet = readSheet(
+    '\uFEFF姓名,状态,票数,备注\r\n甲,参加,3,"一,二""三""\r\n四"\r\n乙,请假,0,',
+    "参会.csv",
+  );
+  assert.equal(sheet.rows[0].at(-1), '一,二"三"\n四');
+  assert.equal(sheet.rows[1].at(-1), "");
+  const plan = planApp({ prompt: "做成数据表", scores: {}, style: "auto", sheet }).plan;
+  const page = plan.sections[0];
+  assert.equal(page.initialData, "imported");
+  assert.equal(page.title, "参会");
+  assert.equal(page.fields[2].type, "number");
+  assert.equal(page.options.export, true);
+  assert.equal(page.rows[0].title, "甲");
+  assert.ok(!proposal(plan, false, true).includes("请假"));
+  assert.deepEqual(readSheet("姓名\t备注\n甲\t", "表格.tsv").rows, [["甲", ""]]);
+  for (const bad of [
+    "a,a\n1,2",
+    "a,b\n1",
+    'a,b\n1,"x',
+    "a,b\n" + "1,2\n".repeat(51),
+    "a\n" + "x".repeat(3001),
+    "a\n" + "x".repeat(65000),
+  ])
+    assert.throws(() => readSheet(bad, "test.csv"));
+});
+test("compose control flow validates model responses and protects existing data", () => {
+  const draft = plan("做一个蓝色待办清单");
+  const data = JSON.stringify({
+    tool: "compose",
+    name: "秋日",
+    accent: "#999999",
+    summary: "开始记录",
+    rows: [["午间散步", "未知分类", "普通", "not a date"]],
+  });
+  const result = refine(draft, data, "做一个蓝色待办清单", "auto", false)!;
+  assert.equal(result.plan.name, "秋日");
+  assert.equal(result.plan.accent, "#2862e4");
+  assert.equal(result.plan.sections[0].rows[0].date, "@0");
+  assert.equal(result.plan.sections[0].rows[0].category, "工作");
+  assert.deepEqual(refine(draft, data, "编辑", "auto", true)?.plan, draft.plan);
+  assert.equal(refine(draft, '{"tool":"code"}', "", "auto", false), null);
+  assert.throws(() => refine(draft, '{"tool":"compose","accent":"url(example)"}', "", "auto", false));
+  assert.throws(() => refine(draft, '{"tool":"bad"}', "", "auto", false));
+});
+test("model document parser tolerates fences and performs exact, unique replacements", () => {
+  const src = "<html><head><title>App</title></head><body><button>一</button></body></html>";
+  const meta = '<kite-meta>{"name":"计数","summary":"按一下"}</kite-meta>\n';
+  const parsed = parseDocument(meta + "\x60\x60\x60html\n" + src + "\n\x60\x60\x60");
+  assert.equal(parsed.html, src);
+  assert.equal(parsed.name, "计数");
+  assert.equal(
+    parseDocument(meta + '<kite-patch>[{"find":"一","replace":"二"}]</kite-patch>', src).html,
+    src.replace("一", "二"),
+  );
+  assert.throws(() => applyPatch(src, '[{"find":"button","replace":"x"}]'), /唯一/);
+  assert.throws(() => applyPatch(src, '[{"find":"missing","replace":"x"}]'), /唯一/);
+  assert.throws(() => parseDocument(src, src), /变化/);
+  assert.throws(() => parseDocument("oops"), /完整/);
+  assert.throws(() => parseDocument("<kite-patch>[]</kite-patch>"), /首版/);
+  for (const bad of [
+    "<script>const a = ;</script>",
+    '<script src="a"></script>',
+    "<iframe></iframe>",
+    '<meta http-equiv="refresh" content="3">',
+    '<link rel="stylesheet" href="http://x">',
+  ]) {
+    assert.throws(() => checkHTML(src.replace("</body>", bad + "</body>")), bad);
+  }
+  assert.doesNotThrow(() => checkHTML(src));
+});
+test("untrusted plans cannot override reserved fields or repeat page IDs", () => {
+  const page = makeSection("tasks"),
+    valid = plan("待办清单").plan;
+  assert.equal(blueprintSchema.safeParse({ ...valid, sections: [page, page] }).success, false);
+  for (const key of ["__proto__", "constructor", "example", "done", "id", "star", "checks", "title"]) {
+    const sample = { ...page, fields: [...page.fields, { key, type: "text", label: "不合法" }] };
+    assert.equal(blueprintSchema.safeParse({ ...valid, sections: [sample] }).success, false, key);
+  }
+});

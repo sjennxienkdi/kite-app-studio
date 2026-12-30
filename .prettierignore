@@ -1,0 +1,10 @@
+node_modules/
+work/
+outputs/
+dist/
+.kite/
+package-lock.json
+public/art/
+public/model/*.json
+lib/agent/intents.json
+public/THIRD_PARTY_NOTICES.txt

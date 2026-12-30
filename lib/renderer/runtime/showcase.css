@@ -1,0 +1,292 @@
+.photo-shell,
+.intro,
+.shop-hero {
+  background-position: center;
+  background-size: cover;
+  position: relative;
+  isolation: isolate;
+}
+.photo-shell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100%;
+  padding: clamp(18px, 4.5vw, 55px) 6vw;
+  color: #fff;
+  gap: 60px;
+  flex: 1;
+}
+.gallery.special {
+  display: flex;
+}
+.photo-shell::before,
+.intro::before,
+.shop-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.photo-shell::before {
+  background:
+    linear-gradient(160deg, #0a182951, transparent 42%), linear-gradient(60deg, #04192d87, #04192d12);
+}
+.photo-shell button,
+.shop-hero button.ghost {
+  color: inherit;
+  background: transparent;
+  border-color: transparent;
+  min-height: 38px;
+  padding-inline: 10px;
+}
+.photo-shell button:hover,
+.shop-hero button.ghost:hover,
+.photo-shell button.active,
+.photo-shell button.glass {
+  background: #ffffff28;
+}
+.photo-shell button.glass {
+  border-color: #fff7;
+  border-radius: 28px;
+  padding: 13px 21px;
+  margin-top: 18px;
+  backdrop-filter: blur(9px);
+}
+.photo-shell .tool {
+  width: 38px;
+  height: 38px;
+  border: 1px solid #ffffff6b;
+  border-radius: 50%;
+}
+.wordmark {
+  font-size: 16px;
+  letter-spacing: 3px;
+}
+.photo-copy h1 {
+  font:
+    normal clamp(54px, 12vw, 140px)/1.08 Georgia,
+    "Songti SC",
+    serif;
+  letter-spacing: -0.05em;
+  color: white;
+}
+.eyebrow {
+  display: block;
+  letter-spacing: 3px;
+  margin-top: 18px;
+  font-size: 12px;
+}
+.photo-copy p {
+  color: white;
+  max-width: 30em;
+  margin-top: 18px;
+}
+.counter {
+  letter-spacing: 3px;
+}
+.mini-cover {
+  width: 23%;
+  max-width: 94px;
+  flex: none;
+  aspect-ratio: 1.55;
+  background-size: cover;
+  border-radius: 9px;
+}
+.gallery-list {
+  text-align: left;
+  justify-content: flex-start;
+  gap: 15px;
+  white-space: normal;
+}
+.gallery-list svg {
+  margin-left: auto;
+  color: var(--color);
+}
+.intro {
+  min-height: 62vh;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  padding: 9vw 7vw;
+  gap: 20px;
+  color: #132544;
+}
+.intro::before {
+  background: linear-gradient(80deg, #ffffffbc, #ffffff23);
+}
+.intro h1,
+.shop-slogan h1 {
+  font-size: clamp(40px, 7vw, 93px);
+  letter-spacing: -0.04em;
+}
+.intro p,
+.shop-slogan p {
+  font-size: clamp(16px, 2.3vw, 22px);
+  color: inherit;
+  line-height: 1.65;
+  max-width: 26em;
+}
+.service-grid,
+.product-grid {
+  display: grid;
+  gap: 17px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.service-grid {
+  padding: 6vw;
+}
+.service-grid .panel {
+  display: grid;
+  gap: 10px;
+}
+.service-grid svg {
+  color: var(--color);
+}
+.contact {
+  text-align: center;
+  margin-bottom: 30px;
+}
+.shop-hero {
+  padding: 3.3vw 6vw;
+  color: #542b17;
+  min-height: min(78vh, 650px);
+}
+.shop-hero > .spread > strong,
+.shop-slogan h1 {
+  font-family: Georgia, "Songti SC", serif;
+  font-style: italic;
+  font-weight: 750;
+}
+.shop-hero > .spread > strong {
+  font-size: clamp(25px, 4vw, 46px);
+  letter-spacing: -1.6px;
+}
+.shop-hero::before {
+  background: linear-gradient(90deg, #fff2c18c, transparent 74%);
+}
+.shop-slogan {
+  display: grid;
+  gap: 20px;
+  justify-items: start;
+  align-content: center;
+  padding: 6.3vw 0 9vw;
+  width: 49%;
+}
+.shop-slogan h1 {
+  font-size: clamp(42px, 10vw, 125px);
+  line-height: 0.92;
+}
+.shop-slogan p {
+  font-size: clamp(14px, 1.8vw, 19px);
+}
+.shop-slogan button {
+  border-radius: 40px;
+  padding: 13px 26px;
+}
+.products {
+  padding: 5vw 6vw 110px;
+}
+.products h2 {
+  font-size: 25px;
+}
+.product-grid {
+  margin-top: 28px;
+}
+.product-grid .panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.product-grid .panel > .spread:last-child {
+  margin-top: auto;
+}
+.cart-bar {
+  position: sticky;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 12px 32px #13132129;
+  border-radius: 40px;
+  padding: 9px 10px 9px 21px;
+  max-width: 550px;
+  width: 94%;
+  margin: auto;
+}
+.cart-bar span {
+  margin-right: auto;
+}
+.cart-bar button {
+  border-radius: 32px;
+}
+@media (max-width: 520px) {
+  .photo-shell .row,
+  .shop-hero .row {
+    gap: 2px;
+  }
+  .photo-shell .ghost,
+  .shop-hero .ghost {
+    padding: 4px !important;
+  }
+  .wordmark {
+    letter-spacing: 1px;
+    font-size: 14px;
+  }
+  .photo-shell {
+    padding: 20px;
+  }
+  .shop-hero {
+    background-position: 58%;
+    min-height: auto;
+    padding-top: 23px;
+  }
+  .shop-slogan {
+    width: 63%;
+    padding-top: 80px;
+    padding-bottom: 80px;
+  }
+  .shop-slogan p {
+    max-width: 80%;
+    text-shadow: 0 1px 2px #fff9;
+  }
+  .shop-hero::before {
+    background: linear-gradient(90deg, #fff2c1be, transparent);
+  }
+  .cart-bar {
+    font-size: 14px;
+    gap: 7px;
+  }
+  .cart-bar button {
+    padding-inline: 9px;
+  }
+}
+
+.shop-hero > .spread > .row {
+  background: #fff9e6b5;
+  backdrop-filter: blur(8px);
+  border-radius: 30px;
+  padding-inline: 7px;
+  color: #452516;
+}
+.shop-hero > .spread > .row button.ghost:hover {
+  background: #fff7;
+  border-radius: 24px;
+}
+.photo-shell .spread > .row,
+.shop-hero > .spread > .row {
+  flex-shrink: 0;
+}
+@media (max-width: 375px) {
+  .photo-shell > .spread,
+  .shop-hero > .spread,
+  .products > .spread {
+    flex-wrap: wrap;
+  }
+  .shop-hero > .spread > strong {
+    font-size: 23px;
+  }
+}

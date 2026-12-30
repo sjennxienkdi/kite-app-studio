@@ -1,0 +1,141 @@
+.focus.special {
+  display: flex;
+}
+.focus-scene {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 30px;
+  min-height: 480px;
+  background-size: cover;
+  background-position: center;
+  color: white;
+  padding: clamp(20px, 4vw, 48px);
+}
+.focus-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #1312325e, #080e3829 40%, #0d112e88);
+}
+.focus-scene button {
+  background: transparent;
+  border: 1px solid transparent;
+  color: white;
+  font-weight: 500;
+  border-radius: 32px;
+  font-size: 14px;
+  min-height: 37px;
+  padding: 8px 13px;
+}
+.focus-scene .spread > .row:first-child {
+  font-size: 19px;
+  letter-spacing: 0.5px;
+}
+.focus-scene button:hover,
+.focus-scene button.selected {
+  background: #ffffff24;
+}
+.focus-scene button.go {
+  font-size: 17px;
+  font-weight: 580;
+  background: #fff;
+  color: #293157;
+  padding: 15px 42px;
+  min-height: 53px;
+  gap: 10px;
+  box-shadow: 0 5px 25px #11132f12;
+}
+.focus-scene button.go svg {
+  fill: currentColor;
+}
+.focus-scene button.go:hover {
+  background: #e8eeff;
+}
+.focus-scene button.tool {
+  width: 50px;
+  height: 50px;
+  border-color: #fff5;
+}
+.clock-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  align-self: center;
+}
+.clock-text {
+  font:
+    500 clamp(75px, 16.5vw, 172px)/1.05 "Segoe UI",
+    Arial,
+    sans-serif;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 22px #11133624;
+}
+.clock-progress {
+  width: 84%;
+  height: 3px;
+  background: #ffffff2e;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.clock-line {
+  height: 100%;
+  background: #fff;
+  transition: width 0.4s linear;
+}
+.modes {
+  background: #12162b29;
+  border: 1px solid #fff4;
+  border-radius: 50px;
+  padding: 4px;
+  gap: 2px;
+  backdrop-filter: blur(12px);
+}
+.modes button {
+  padding: 8px 20px;
+  color: #fffc;
+}
+.modes button.selected {
+  color: white;
+}
+.stats-foot {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  font-size: 14px;
+  color: #fffe;
+  letter-spacing: 0.4px;
+}
+@media (max-width: 520px) {
+  .focus-scene {
+    padding: 18px 12px;
+    min-height: 460px;
+  }
+  .focus-scene .spread {
+    gap: 2px;
+  }
+  .focus-scene .spread > .row:first-child {
+    font-size: 16px;
+  }
+  .focus-scene .spread button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .focus-scene .spread .row {
+    gap: 4px;
+  }
+  .clock-text {
+    font-size: 24vw;
+  }
+  .clock-face {
+    gap: 22px;
+  }
+}

@@ -1,0 +1,273 @@
+import { useEffect, useRef, useState } from "react";
+import { previewPolicy, wrap, type FrameEvent } from "../../lib/renderer/sandbox";
+import { exportFile, inlineArt } from "../../lib/renderer";
+import { APIError } from "../api";
+import type { Patch } from "../../lib/domain/protocol";
+import { createWriter, loadSnapshot } from "../state";
+import { Spinner } from "./common";
+import type { StorageState } from "../../lib/domain/blueprint";
+
+interface Props {
+  html: string;
+  projectId?: string;
+  snapshot?: StorageState;
+  label: string;
+  reload?: number;
+  onProblem?: (message: string) => void;
+  onStatus?: (status: SaveStatus) => void;
+  onToast?: (text: string) => void;
+}
+export type SaveStatus = "saving" | "saved" | "error" | "outdated";
+const allowedFiles: Record<string, string> = {
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  txt: "text/plain",
+  md: "text/markdown",
+  json: "application/json",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
+
+function blankPatch(): Patch {
+  return { clear: false, changes: Object.create(null) };
+}
+
+export function Preview({
+  html,
+  projectId,
+  snapshot,
+  label,
+  reload = 0,
+  onProblem,
+  onStatus,
+  onToast,
+}: Props) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [stale, setStale] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const retrySave = useRef<() => void>(() => {});
+  const handlers = useRef({ onProblem, onStatus, onToast });
+  useEffect(() => {
+    handlers.current = { onProblem, onStatus, onToast };
+  }, [onProblem, onStatus, onToast]);
+  useEffect(() => {
+    const token = crypto.randomUUID();
+    let closed = false,
+      dirty = false,
+      lastDownload = -Infinity;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let loadTimer: ReturnType<typeof setTimeout> | undefined;
+    let patch = blankPatch();
+    let writer: ReturnType<typeof createWriter> | undefined;
+    let conflict = false,
+      remoteVersion = 0;
+    function checkRemote() {
+      if (!writer || writer.busy || writer.version >= remoteVersion || closed || conflict) return;
+      conflict = true;
+      clearTimeout(timer);
+      setStale(true);
+      if (dirty || writer.failed)
+        setSaveError("另一窗口已修改数据，本次操作未保存。请载入最新数据后重试。");
+      handlers.current.onStatus?.("outdated");
+    }
+    const channel =
+      projectId && typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel("kite-state:" + projectId)
+        : null;
+    if (channel)
+      channel.onmessage = (event) => {
+        if (Number.isSafeInteger(event.data)) remoteVersion = Math.max(remoteVersion, event.data);
+        checkRemote();
+      };
+    const el = frame.current!;
+    setStale(false);
+    setSaveError("");
+    setError("");
+    setLoading(true);
+
+    function flush(keep = false) {
+      clearTimeout(timer);
+      if (!writer || conflict || (!dirty && !writer.failed)) return;
+      const batch = patch;
+      patch = blankPatch();
+      dirty = false;
+      if (!closed) handlers.current.onStatus?.("saving");
+      const active = writer;
+      void active
+        .write(batch, keep)
+        .then(() => {
+          if (closed) return;
+          channel?.postMessage(active.version);
+          checkRemote();
+          if (conflict) return;
+          setSaveError("");
+          setStale(false);
+          if (!dirty && !active.busy) handlers.current.onStatus?.("saved");
+        })
+        .catch((e: Error) => {
+          if (closed) return;
+          conflict = e instanceof APIError && e.status === 409;
+          handlers.current.onStatus?.(conflict ? "outdated" : "error");
+          if (conflict) setStale(true);
+          setSaveError(e.message);
+        });
+    }
+    retrySave.current = () => flush();
+    function receive(ev: MessageEvent<FrameEvent>) {
+      if (closed || ev.source !== el.contentWindow || ev.data?.kite !== token || ev.origin !== "null")
+        return;
+      const { type, key, value, message, rendered } = ev.data;
+      if (type === "ready") {
+        clearTimeout(loadTimer);
+        setLoading(false);
+        if (!rendered) handlers.current.onProblem?.("应用没有显示内容，请尝试修复。");
+      }
+      if (type === "quota") {
+        handlers.current.onToast?.("应用数据过大，本次更改未保存。");
+      }
+      if (type === "problem") {
+        setLoading(false);
+        handlers.current.onProblem?.(String(message).slice(0, 460));
+      }
+      if (type === "link") handlers.current.onToast?.("预览中已停用外部导航。");
+      if (type === "file") {
+        const { file, filename } = ev.data;
+        const ext =
+          typeof filename === "string" ? filename.match(/\.([a-z]+)$/i)?.[1].toLowerCase() : undefined;
+        if (
+          file instanceof Blob &&
+          file.size <= 8 * 1024 * 1024 &&
+          ext &&
+          Object.hasOwn(allowedFiles, ext) &&
+          performance.now() - lastDownload > 500 &&
+          navigator.userActivation?.isActive !== false
+        ) {
+          const stem =
+            filename!
+              .slice(0, -ext.length - 1)
+              .replace(/[^\p{L}\p{N} _-]/gu, "_")
+              .slice(0, 80) || "导出";
+          lastDownload = performance.now();
+          exportFile(file, stem + "." + ext, allowedFiles[ext]);
+        } else handlers.current.onToast?.("请点击导出按钮下载小于 8 MB 的表格、文本或图片。");
+        return;
+      }
+      if (!projectId || conflict) return;
+      if (
+        type === "write" &&
+        typeof key === "string" &&
+        key.length <= 300 &&
+        (typeof value === "string" || value === null)
+      )
+        patch.changes[key] = value;
+      else if (type === "clear") {
+        patch = blankPatch();
+        patch.clear = true;
+      } else return;
+      if (!dirty) {
+        dirty = true;
+        handlers.current.onStatus?.("saving");
+        timer = setTimeout(() => flush(), 70);
+      }
+    }
+    const lastSave = () => {
+      if (dirty || (writer?.failed && !writer.busy)) flush(true);
+    };
+    const closing = (event: BeforeUnloadEvent) => {
+      lastSave();
+      if (!conflict && (writer?.busy || writer?.failed)) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    };
+    const hidden = () => {
+      if (document.hidden && dirty) lastSave();
+    };
+    const online = () => {
+      if (writer?.failed && !writer.busy) flush();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("online", online);
+    window.addEventListener("message", receive);
+    window.addEventListener("pagehide", lastSave);
+    window.addEventListener("beforeunload", closing);
+    const state = projectId
+      ? loadSnapshot(projectId)
+      : Promise.resolve({ state: snapshot ?? {}, version: 0 });
+    Promise.all([inlineArt(html), state])
+      .then(([doc, seed]) => {
+        if (closed) return;
+        if (projectId) writer = createWriter(projectId, seed.version);
+        handlers.current.onStatus?.("saved");
+        checkRemote();
+        el.srcdoc = wrap(doc, token, seed.state);
+        loadTimer = setTimeout(() => {
+          if (!closed) {
+            setLoading(false);
+            setError("应用启动未完成，请检查代码或重新加载。");
+          }
+        }, 11000);
+      })
+      .catch((e: Error) => {
+        if (!closed) {
+          setError(e.message);
+          setLoading(false);
+        }
+      });
+    return () => {
+      closed = true;
+      if (dirty) flush(true);
+      channel?.close();
+      clearTimeout(loadTimer);
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("online", online);
+      window.removeEventListener("message", receive);
+      window.removeEventListener("pagehide", lastSave);
+      window.removeEventListener("beforeunload", closing);
+    };
+  }, [html, projectId, reload, attempt, snapshot]);
+  return (
+    <div className="preview-boundary">
+      {(stale || saveError) && (
+        <div className="state-warning" role="alert">
+          <span>{saveError || "另一窗口刚刚更新了数据，请先载入最新内容。"}</span>
+          {stale ? (
+            <button onClick={() => setAttempt((x) => x + 1)}>载入最新数据</button>
+          ) : (
+            <button onClick={() => retrySave.current()}>重新保存</button>
+          )}
+        </div>
+      )}
+      <iframe
+        ref={frame}
+        inert={stale || loading || !!error}
+        sandbox={previewPolicy}
+        title={label}
+        referrerPolicy="no-referrer"
+        allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'"
+      />
+      {(loading || error) && (
+        <div className="preview-wait">
+          {loading ? (
+            <>
+              <Spinner />
+              正在加载预览
+            </>
+          ) : (
+            <>
+              {error}
+              <button className="secondary" onClick={() => setAttempt((x) => x + 1)}>
+                重试
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

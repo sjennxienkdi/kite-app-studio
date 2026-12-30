@@ -1,0 +1,296 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { JSDOM, VirtualConsole } from "jsdom";
+import { buildHTML, modules, type ModuleSource } from "../lib/renderer/build";
+import { checkHTML } from "../lib/agent/code";
+import { makeSection } from "../lib/agent/catalog";
+import { planApp } from "../lib/agent/planner";
+import { readSheet } from "../lib/agent/import";
+import { kinds, type Blueprint, type Section } from "../lib/domain/blueprint";
+
+const runtime = (name: string) =>
+  readFileSync(new URL("../lib/renderer/runtime/" + name, import.meta.url), "utf8");
+const files = Object.fromEntries(
+  modules.map((name) => [name, { js: runtime(name + ".js"), css: runtime(name + ".css") }]),
+) as ModuleSource;
+const from = (...sections: Section[]): Blueprint => ({
+  schema: 1,
+  name: sections[0].title,
+  accent: "#2266cc",
+  look: "clean",
+  sections,
+});
+const code = (plan: Blueprint) => buildHTML(plan, files);
+
+// Only run our checked-in module code here. Never execute model or uploaded
+// code in the test process. Generated code is probed in an isolated iframe.
+function mount(plan: Blueprint, seed: Record<string, string> = {}) {
+  const jsErrors: string[] = [];
+  const console = new VirtualConsole();
+  console.on("jsdomError", (e) => jsErrors.push(String(e)));
+  const html = code(plan);
+  checkHTML(html);
+  const dom = new JSDOM(html, {
+    url: "https://kite.test/",
+    runScripts: "dangerously",
+    virtualConsole: console,
+    beforeParse(window) {
+      for (const [key, value] of Object.entries(seed)) window.localStorage.setItem(key, value);
+      window.HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+      };
+      window.HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+      };
+      window.HTMLCanvasElement.prototype.getContext = (() => ({
+        fillRect() {},
+        fillStyle: "",
+      })) as unknown as HTMLCanvasElement["getContext"];
+    },
+  });
+  const { document, localStorage } = dom.window;
+  const match = (label: string) =>
+    Array.from(document.querySelectorAll("button")).find(
+      (el) => el.getAttribute("aria-label") === label || el.textContent === label,
+    );
+  const click = (label: string) => {
+    const button = match(label);
+    assert.ok(
+      button,
+      "button " + label + " in " + document.querySelector("main")?.textContent?.slice(0, 210),
+    );
+    button.click();
+    assert.deepEqual(jsErrors, []);
+  };
+  function change(label: string, value: string) {
+    const el = document.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input[aria-label="' +
+        label +
+        '"],select[aria-label="' +
+        label +
+        '"],textarea[aria-label="' +
+        label +
+        '"]',
+    );
+    assert.ok(el, label);
+    el.value = value;
+    for (const name of ["input", "change"])
+      el.dispatchEvent(new dom.window.Event(name, { bubbles: true }));
+    assert.deepEqual(jsErrors, []);
+  }
+  function close() {
+    dom.window.close();
+    assert.deepEqual(jsErrors, []);
+  }
+  return { document, localStorage, match, click, change, close };
+}
+
+for (const kind of kinds)
+  test("compiled " + kind + " starts with a visible main section and interactive controls", () => {
+    const fixture = mount(from(makeSection(kind)));
+    try {
+      assert.ok(fixture.document.querySelector("main")?.textContent?.trim());
+      assert.ok(fixture.document.querySelector("main button"));
+    } finally {
+      fixture.close();
+    }
+  });
+test("hostile strings remain data in names, subtitle, script JSON and imported cells", () => {
+  const row = makeSection("tasks");
+  const text = '</script><img src="x" onerror="oops()">\u2028 & ';
+  row.title = text;
+  row.subtitle = text;
+  row.rows = [{ title: text }];
+  const app = from(row);
+  const doc = code(app);
+  assert.equal(doc.match(/<\/script>/g)?.length, 1);
+  assert.ok(!doc.includes('<img src="x"'));
+  const fixture = mount(app);
+  try {
+    assert.equal(fixture.document.querySelector("h1")?.textContent, text.trim());
+    assert.equal(fixture.document.querySelector("img"), null);
+    assert.equal(fixture.document.querySelector(".row-title")?.textContent, text);
+  } finally {
+    fixture.close();
+  }
+});
+test("task CRUD, filtering, delete/undo and board conversion preserve completion state", () => {
+  const plan = from(makeSection("tasks"));
+  const a = mount(plan);
+  let stored = "";
+  try {
+    a.click("添加任务");
+    a.change("任务名称", "准备材料");
+    a.change("优先级", "紧急");
+    a.click("确认添加");
+    a.change("优先级筛选", "紧急");
+    assert.equal(a.document.querySelectorAll(".item").length, 1);
+    a.click("删除准备材料");
+    assert.equal(a.document.querySelectorAll(".item").length, 0);
+    a.click("撤销");
+    a.click("编辑准备材料");
+    a.change("任务名称", "准备材料 2");
+    a.click("保存修改");
+    const check = a.document.querySelector<HTMLButtonElement>(
+      '[role=checkbox][aria-label="准备材料 2"]',
+    )!;
+    check.click();
+    assert.equal(
+      a.document.querySelector('[role=checkbox][aria-label="准备材料 2"]')?.getAttribute("aria-checked"),
+      "true",
+    );
+    stored = a.localStorage.getItem("kite:records:tasks")!;
+    assert.equal(JSON.parse(stored).length, 5);
+  } finally {
+    a.close();
+  }
+  const board = planApp({ prompt: "改成看板布局", scores: {}, style: "auto", previous: plan }).plan;
+  const b = mount(board, { "kite:records:tasks": stored });
+  try {
+    const select = b.document.querySelector<HTMLSelectElement>('[aria-label="移动准备材料 2"]');
+    assert.equal(select?.value, "已完成");
+    b.change("移动准备材料 2", "进行中");
+    const row = JSON.parse(b.localStorage.getItem("kite:records:tasks")!)[0];
+    assert.equal(row.done, false);
+    assert.equal(row.stage, "进行中");
+  } finally {
+    b.close();
+  }
+});
+test("identical imported data is never treated as a disposable example", () => {
+  const sheet = readSheet("员工,状态,数量\n阿林,完成,1\n小川,审批,3", "测试.csv");
+  const p = planApp({ prompt: "制作数据表格", sheet, style: "auto", scores: {} }).plan;
+  const f = mount(p);
+  try {
+    assert.ok(!f.match("清除示例"));
+    assert.equal(f.document.querySelectorAll("tbody tr").length, 2);
+    assert.ok(f.document.querySelector("main")?.textContent?.includes("审批"));
+    f.change("搜索记录", "阿林");
+    assert.equal(f.document.querySelectorAll("tbody tr").length, 1);
+    assert.ok(!f.document.querySelector("main")?.textContent?.includes("NaN"));
+  } finally {
+    f.close();
+  }
+});
+test("reading sample averages filled scores and keeps status editable while filtering", () => {
+  const text = readFileSync(new URL("../examples/reading.csv", import.meta.url), "utf8");
+  const sheet = readSheet(text, "reading.csv");
+  const p = planApp({
+    prompt: "根据这份表格做一个管理工具，支持搜索、统计和导出 CSV。",
+    sheet,
+    style: "auto",
+    scores: {},
+  }).plan;
+  const f = mount(p);
+  try {
+    const stats = () => f.document.querySelector(".stats")!.textContent!;
+    assert.match(stats(), /平均评分4\.5/);
+    assert.match(stats(), /已填写 4 \/ 5 条/);
+    assert.equal(f.document.querySelectorAll(".bar-col").length, 4);
+    f.change("阅读状态筛选", "想读");
+    assert.equal(f.document.querySelectorAll("tbody tr").length, 1);
+    assert.match(stats(), /平均评分—/);
+    assert.equal(f.document.querySelectorAll(".bar-col").length, 0);
+    f.click("编辑海底两万里");
+    f.change("评分", "0");
+    f.change("阅读状态", "读书会");
+    f.click("保存修改");
+    f.change("阅读状态筛选", "读书会");
+    assert.equal(f.document.querySelectorAll("tbody tr").length, 1);
+    assert.match(stats(), /平均评分0/);
+    f.click("删除海底两万里");
+    assert.equal(f.document.querySelectorAll("tbody tr").length, 4);
+    f.click("撤销");
+    assert.equal(f.document.querySelectorAll("tbody tr").length, 5);
+  } finally {
+    f.close();
+  }
+});
+test("a list and timer compose into one document without losing state on tab switch", () => {
+  const p = from(makeSection("tasks"), makeSection("focus"));
+  const f = mount(p);
+  try {
+    f.click(p.sections[1].title);
+    f.click("开始专注");
+    f.click("暂停");
+    f.click("时长设置");
+    f.change("专注分钟", "12");
+    f.click("保存设置");
+    assert.equal(f.document.querySelector(".clock-text")?.textContent, "12:00");
+    f.click(p.sections[0].title);
+    f.click(p.sections[1].title);
+    assert.equal(f.document.querySelector(".clock-text")?.textContent, "12:00");
+  } finally {
+    f.close();
+  }
+});
+test("a cart updates totals, creates only a local order, then empties", () => {
+  const f = mount(from(makeSection("shop")));
+  try {
+    f.click("加入黄油可颂");
+    f.click("加入海盐卷");
+    f.click("查看购物袋");
+    assert.match(f.document.querySelector("dialog")!.textContent!, /30\.00/);
+    f.click("增加海盐卷");
+    f.click("确认模拟下单");
+    assert.equal(JSON.parse(f.localStorage.getItem("kite:shop:orders")!)[0].amount, 42);
+    assert.equal(f.localStorage.getItem("kite:shop:cart"), "{}");
+    f.click("订单");
+    assert.match(f.document.querySelector("dialog")!.textContent!, /海盐卷 × 2/);
+  } finally {
+    f.close();
+  }
+});
+test("calculator persists history and handles division by zero without executing user strings", () => {
+  const f = mount(from(makeSection("calculator")));
+  try {
+    for (const t of ["0", ".", "1", "＋", "0", ".", "2", "="]) f.click(t);
+    assert.equal(f.document.querySelector("output")?.textContent, "0.3");
+    for (const t of ["÷", "0", "="]) f.click(t);
+    assert.equal(f.document.querySelector("output")?.textContent, "0");
+    assert.match(f.document.body.textContent!, /结果无效/);
+  } finally {
+    f.close();
+  }
+});
+
+test("CSV edits preserve mixed formats and multiline values in unrelated columns", () => {
+  const sheet = readSheet(
+    '名称,编号,日期,金额,时间,其他\n样品,001,12/31,待确认,明天,"目录\n第 3 页"',
+    "设备.csv",
+  );
+  const p = planApp({ prompt: "管理物品，按表格展示", sheet, style: "auto", scores: {} }).plan;
+  const f = mount(p);
+  try {
+    f.click("编辑样品");
+    f.change("名称", "样品甲");
+    f.click("保存修改");
+    const row = JSON.parse(f.localStorage.getItem("kite:records:generic")!)[0];
+    assert.deepEqual(
+      p.sections[0].fields.map((field) => row[field.key]),
+      ["样品甲", ...sheet.rows[0].slice(1)],
+    );
+  } finally {
+    f.close();
+  }
+});
+
+test("CSV board uses existing stage options and falls back to a separate stage when absent", () => {
+  for (const [src, expected] of [
+    ["需求,状态\n改色,排队\n校对,上线", "上线"],
+    ["需求,细节\n改色,蓝色\n校对,措辞", "进行中"],
+  ]) {
+    const sheet = readSheet(src, "工作.csv");
+    const p = planApp({ prompt: "做成一个可拖动的看板", sheet, style: "auto", scores: {} }).plan;
+    const f = mount(p);
+    try {
+      assert.equal(p.sections[0].view, "board");
+      f.change("移动改色", expected);
+      const row = JSON.parse(f.localStorage.getItem("kite:records:generic")!)[0];
+      assert.equal(row.stage, expected);
+    } finally {
+      f.close();
+    }
+  }
+});

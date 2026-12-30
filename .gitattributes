@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.q4 binary
+*.f32 binary
+*.webp binary

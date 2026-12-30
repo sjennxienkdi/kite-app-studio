@@ -1,0 +1,139 @@
+{
+  "tasks": [
+    "做一个待办清单，能添加任务、勾选完成、设置优先级和截止时间",
+    "管理今天要办的事，列一个检查清单，完成一项就划掉一项",
+    "购物清单，采购计划，列个出行物品清单",
+    "学习作业打勾，制定每天的计划和目标",
+    "todo list task tracker with due dates and priorities"
+  ],
+  "kanban": [
+    "看板管理工具，拖拽卡片切换待办、进行中和已完成",
+    "团队项目协作进度，任务分配给成员，跟踪研发进展",
+    "敏捷项目管理工具，有多列和负责人",
+    "kanban board for project management with draggable cards"
+  ],
+  "ledger": [
+    "记账本，记录每一笔收入支出，分类统计消费和余额",
+    "想看看工资都花在哪了，每个月还剩下多少钱",
+    "个人财务账单可视化，预算管理，按月统计收支",
+    "旅行费用管理，每天开销，家庭理财流水",
+    "expense tracker finance dashboard budget tracker"
+  ],
+  "habit": [
+    "每天的习惯打卡器，记录连续天数和一周完成率",
+    "想坚持早睡、每天背单词和运动，养成好习惯",
+    "每日签到打卡，追踪喝水次数和坚持天数",
+    "habit tracker daily streak"
+  ],
+  "journal": [
+    "日记本，记录今天的心情和生活感悟",
+    "支持搜索的便签墙笔记应用，随手写下灵感",
+    "建立一个个人博客，发布文章和管理内容",
+    "sticky notes, notebook, markdown editor, mood journal"
+  ],
+  "reading": [
+    "个人书架阅读记录，管理想读在读和读完的书籍",
+    "读书笔记，包括书名作者评分和阅读进度",
+    "我的私人图书馆，藏书管理",
+    "reading list book tracker for a library"
+  ],
+  "inventory": [
+    "库存管理系统、入库出库、商品名称和数量",
+    "仓库进销存，编号、价格、数量和库存预警",
+    "整理家里的物品清单，统计还剩多少",
+    "inventory management for a small warehouse"
+  ],
+  "contacts": [
+    "客户管理 CRM，记录跟进状态和销售线索",
+    "管理联系人和通讯录，姓名电话邮箱公司",
+    "会员管理和登记信息，客户资料",
+    "contact manager customer relationships and sales pipeline"
+  ],
+  "fitness": [
+    "健身训练日志，记录每次动作、组数、重量、时长、热量",
+    "跑步里程运动数据记录和统计",
+    "运动健身计划追踪，锻炼历史",
+    "fitness tracker workout log"
+  ],
+  "calendar": [
+    "日历日程管理，安排会议和活动，日程表",
+    "活动预约登记，预订时间，日期选择",
+    "月历视图，安排每天的事件，课程表",
+    "calendar schedule for events or appointments"
+  ],
+  "travel": [
+    "设计一个旅行规划工具，管理行程，添加景点和日期",
+    "制作旅游攻略，目的地和每天行程安排",
+    "我下个月要去日本玩，帮我规划路线",
+    "travel itinerary trip planner"
+  ],
+  "recipes": [
+    "菜谱收藏，记录食材和做法",
+    "食谱管理，三餐菜单计划，做菜步骤",
+    "recipe book with ingredients and instructions"
+  ],
+  "links": [
+    "收藏夹，管理书签和网站链接导航页",
+    "常用网址工具导航，分类搜索，标星",
+    "bookmarks manager link directory"
+  ],
+  "gallery": [
+    "一个摄影师个人作品集，图片画廊和联系我",
+    "个人主页简历网站，展示设计作品和自我介绍",
+    "旅行相册，展示拍摄的风景照片",
+    "portfolio personal website and photo gallery"
+  ],
+  "landing": [
+    "品牌官网，产品落地页，介绍功能和价格",
+    "为插画工作室制作宣传页，服务和关于我们",
+    "活动介绍页，给产品做一个网站，有行动按钮",
+    "product marketing landing page with features and pricing"
+  ],
+  "shop": [
+    "电商购物网站，商品列表购物车、结算和下单",
+    "做一个面包店咖啡店点单小程序，菜单、价格和购物车",
+    "在线商城，卖服装商品水果的小店",
+    "ecommerce online store shopping cart order food"
+  ],
+  "focus": [
+    "番茄时钟，25 分钟专注，5 分钟休息",
+    "设置倒计时，开始暂停重置定时器",
+    "专注学习的工具，工作休息交替，白噪音",
+    "pomodoro focus timer countdown"
+  ],
+  "calculator": [
+    "一个计算器，可以加减乘除、百分比，保留计算历史",
+    "手机计算器，计算数字四则运算",
+    "calculator"
+  ],
+  "quiz": [
+    "做一个答题闯关小游戏，选择题测验，最后给出成绩",
+    "知识问答测试，单选题题库和得分",
+    "multiple choice trivia quiz game"
+  ],
+  "flashcards": [
+    "单词卡片，点击翻转，复习和标记掌握",
+    "背单词词汇学习工具，制作正反面记忆卡",
+    "flashcard app to learn vocabulary"
+  ],
+  "picker": [
+    "今天吃什么，随机抽一个选项，帮我做决定",
+    "抽奖转盘，随机点名，随机选择器",
+    "random choice picker decision wheel"
+  ],
+  "memory": [
+    "记忆翻牌游戏，找两张相同的卡片配对",
+    "训练记忆力的翻翻乐小游戏，匹配图案",
+    "memory matching card game"
+  ],
+  "drawing": [
+    "在线画板，画笔涂鸦橡皮擦，调节颜色和笔刷",
+    "手绘电子白板，随手画画",
+    "drawing canvas sketch pad"
+  ],
+  "generic": [
+    "做一个自定义数据表，能添加、编辑和删除记录",
+    "表单管理系统，自定义字段，支持搜索筛选和统计",
+    "dashboard with data management and editable fields"
+  ]
+}
