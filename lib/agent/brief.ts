@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { approvedBriefSchema } from "../domain/brief";
 import { stripFence } from "./code";
 import { lookLabels } from "./style";
 import type { Blueprint, Section } from "../domain/blueprint";
@@ -10,11 +11,46 @@ const briefSchema = z.object({
   features: z.array(short.max(170)).min(1).max(8),
   design: short.max(240),
   questions: z
-    .array(z.object({ label: short.max(100), choices: z.array(short.max(100)).min(2).max(4) }))
+    .array(
+      z.object({
+        label: short.max(100),
+        choices: z.array(short.max(100)).min(2).max(4),
+        multiple: z.boolean().optional(),
+      }),
+    )
     .max(3)
     .default([]),
 });
 export type Brief = z.infer<typeof briefSchema>;
+export function choiceAnswers(brief: Brief, answers: string[][]) {
+  return brief.questions.map((q, i) =>
+    q.choices
+      .filter((choice) => answers[i]?.includes(choice))
+      .slice(0, q.multiple ? 4 : 1)
+      .join("、"),
+  );
+}
+export function confirmBrief(
+  original: string,
+  brief: Brief,
+  answers: string[][],
+  extra: string,
+  engine: string,
+) {
+  const choices = choiceAnswers(brief, answers);
+  return approvedBriefSchema.parse({
+    original,
+    title: brief.title,
+    goal: brief.goal,
+    design: brief.design,
+    features: [...new Set(brief.features.map((f) => f.trim()).filter(Boolean))],
+    decisions: brief.questions.flatMap((q, i) =>
+      choices[i] ? [{ question: q.label, answer: choices[i] }] : [],
+    ),
+    extra,
+    engine,
+  });
+}
 export function readBrief(raw: string) {
   const brief = briefSchema.parse(JSON.parse(stripFence(raw)));
   brief.features = [...new Set(brief.features)];

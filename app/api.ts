@@ -7,6 +7,7 @@ import type {
   Snapshot,
   StateUpdate,
   ProjectBackup,
+  ReviewChange,
 } from "../lib/domain/protocol";
 
 export class APIError extends Error {
@@ -54,6 +55,8 @@ export const api = {
   archive: (id: string, archived: boolean) => request("projects/" + id + "/archive", "PUT", { archived }),
   rename: (id: string, name: string) => request("projects/" + id, "PATCH", { name }),
   state: (id: string) => request<Snapshot>("projects/" + id + "/state"),
+  review: (id: string, change: ReviewChange) =>
+    request<string[]>("projects/" + id + "/review", "PATCH", change),
   update: (id: string, body: StateUpdate, keep = false) =>
     request<{ version: number }>("projects/" + id + "/state", "PATCH", body, keep),
 };

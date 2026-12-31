@@ -10,6 +10,7 @@ export function layoutResult(metric: Measurement): CheckResult {
   const issues: string[] = [];
   if (overflow > 1) issues.push("页面宽出 " + overflow + " px");
   if (metric.brokenImages) issues.push(metric.brokenImages + " 张图片未加载");
+  if (metric.audit?.missingSubmit) issues.push("请核对表单的提交入口");
   return issues.length
     ? { level: "warning", detail: issues.join("，") }
     : { level: "pass", detail: "首屏正常，无溢出" };

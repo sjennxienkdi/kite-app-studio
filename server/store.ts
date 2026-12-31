@@ -4,6 +4,7 @@ import type { Project, Revision, StorageState } from "../lib/domain/blueprint";
 import {
   HttpError,
   type Commit,
+  type ReviewChange,
   type StateUpdate,
   type Snapshot,
   storageSchema,
@@ -44,6 +45,10 @@ export class StudioStore {
         engine TEXT NOT NULL, payload TEXT NOT NULL
       ) STRICT;
       CREATE INDEX IF NOT EXISTS revisions_by_project ON revision(project_id);
+      CREATE TABLE IF NOT EXISTS review (
+        revision_id TEXT NOT NULL REFERENCES revision(id) ON DELETE CASCADE,
+        item TEXT NOT NULL, PRIMARY KEY(revision_id,item)
+      ) STRICT;
       CREATE INDEX IF NOT EXISTS recent ON project(archived,updated DESC);
     `);
     const columns = new Set(
@@ -95,7 +100,40 @@ export class StudioStore {
       .prepare("SELECT payload FROM revision WHERE project_id=? ORDER BY rowid")
       .all(id)
       .map((r) => JSON.parse(String(r.payload)) as Revision);
-    return { id, name: String(p.name), created: Number(p.created), updated: Number(p.updated), versions };
+    const checked = this.checked(String(p.latest));
+    return {
+      id,
+      name: String(p.name),
+      created: Number(p.created),
+      updated: Number(p.updated),
+      versions,
+      ...(checked.length ? { checked } : {}),
+    };
+  }
+
+  private checked(revisionId: string) {
+    return this.db
+      .prepare("SELECT item FROM review WHERE revision_id=? ORDER BY item")
+      .all(revisionId)
+      .map((r) => String(r.item));
+  }
+
+  // Manual observations are specific to a built version. They never alter user
+  // data, and a restored version or an imported project needs its own review.
+  review(id: string, { revisionId, key, checked }: ReviewChange) {
+    return this.transaction(() => {
+      const p = this.find(id);
+      if (p.archived) throw new HttpError(404, "项目已移入回收站。");
+      if (p.latest !== revisionId) throw new HttpError(409, "另一个窗口已切换版本，请刷新后再验收。");
+      this.db
+        .prepare(
+          checked
+            ? "INSERT OR IGNORE INTO review(revision_id,item) VALUES(?,?)"
+            : "DELETE FROM review WHERE revision_id=? AND item=?",
+        )
+        .run(revisionId, key);
+      return this.checked(revisionId);
+    });
   }
 
   backup(id: string): ProjectBackup {

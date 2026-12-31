@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { approvedBriefSchema } from "../../lib/domain/brief";
 import { generationSchema, idSchema } from "../../lib/domain/protocol";
 import { activitySchema, LIMITS } from "../../lib/domain/blueprint";
 import type { BuildInput } from "../ui/Composer";
@@ -88,7 +89,9 @@ export function runnable(
 
 // Store work only for this browser tab. Recovery is always a manual action,
 // even when the last run was waiting for its HTTP response.
-const input = generationSchema.pick({ prompt: true, model: true, style: true, sheet: true });
+const input = generationSchema
+  .pick({ prompt: true, model: true, style: true, sheet: true })
+  .extend({ brief: approvedBriefSchema.optional() });
 const job = z.object({ id: idSchema, input }).strict();
 const failureEntry = z
   .object({

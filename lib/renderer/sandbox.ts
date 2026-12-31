@@ -11,7 +11,8 @@ const csp =
 export const previewPolicy = "allow-scripts allow-forms";
 export type FrameEvent = {
   kite: string;
-  type: "write" | "clear" | "problem" | "quota" | "link" | "ready" | "file" | "pick" | "unpick";
+  type: "write" | "clear" | "problem" | "quota" | "link" | "ready" | "file" | "pick" | "unpick" | "audit";
+  audit?: unknown;
   picked?: unknown;
   key?: string;
   value?: string | null;
@@ -42,10 +43,22 @@ export function wrap(
   );
 }
 
+export type InterfaceAudit = { forms: number; controls: number; missingSubmit: number };
+export function readAudit(data: unknown): InterfaceAudit | undefined {
+  if (!data || typeof data !== "object") return;
+  const { forms, controls, missingSubmit } = data as InterfaceAudit;
+  if (
+    ![forms, controls, missingSubmit].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 1000) ||
+    missingSubmit > forms
+  )
+    return;
+  return { forms, controls, missingSubmit };
+}
 export interface Measurement {
   viewport: number;
   contentWidth: number;
   brokenImages: number;
+  audit?: InterfaceAudit;
 }
 export async function probe(
   html: string,
@@ -94,7 +107,7 @@ export async function probe(
           contentWidth < viewport
         )
           return finish(new Error("未获得有效的页面布局尺寸。"));
-        finish(undefined, { viewport, contentWidth, brokenImages });
+        finish(undefined, { viewport, contentWidth, brokenImages, audit: readAudit(ev.data.audit) });
       }
     }
     const timeout = setTimeout(() => finish(new Error("应用启动超时。")), 8000);

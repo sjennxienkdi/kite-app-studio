@@ -28,6 +28,7 @@ import { LIMITS, looks, type ImportedData, type StyleChoice } from "../../lib/do
 import { lookLabels } from "../../lib/agent/style";
 import { readSheet } from "../../lib/agent/import";
 import { warmModel } from "../../lib/agent/semantic";
+import type { ApprovedBrief } from "../../lib/domain/brief";
 import { Dropdown, IconButton, Spinner } from "./common";
 const PlanDialog = lazy(() => import("../home/PlanDialog"));
 
@@ -36,6 +37,7 @@ export interface BuildInput {
   model: string;
   style: StyleChoice;
   sheet?: ImportedData;
+  brief?: ApprovedBrief;
 }
 export interface Prefs {
   model: string;
@@ -154,7 +156,7 @@ export function Composer({
       submit();
     }
   };
-  const modelOptions = [...models, "local"].map((value) => ({
+  const allModelOptions = [...models, "local"].map((value) => ({
     value,
     label: modelName(value),
     icon: <ModelMark value={value} />,
@@ -167,6 +169,13 @@ export function Composer({
             ? "默认模型 · 直接编程"
             : "直接编程",
   }));
+  const quickModels = allModelOptions.filter(
+    (option) => option.value === "auto" || option.value === "local",
+  );
+  const specifiedModels = allModelOptions.filter(
+    (option) => option.value !== "auto" && option.value !== "local",
+  );
+  const selectedSpecified = specifiedModels.some((option) => option.value === model);
   return (
     <div
       className={
@@ -241,14 +250,25 @@ export function Composer({
             <Dropdown
               className="model-selector"
               label="选择模型"
-              options={modelOptions}
-              value={model || "local"}
+              options={quickModels}
+              value={selectedSpecified ? "auto" : model || "local"}
               up={studio}
               onChange={(v) => {
                 setModel(v);
                 if (v === "local") warmModel();
               }}
             />
+            {specifiedModels.length > 0 && (
+              <Dropdown
+                className="model-specific"
+                label="指定模型"
+                options={specifiedModels}
+                value={selectedSpecified ? model : specifiedModels[0].value}
+                up={studio}
+                trigger={<span>{selectedSpecified ? modelName(model) : "指定模型"}</span>}
+                onChange={setModel}
+              />
+            )}
             {!studio && (
               <Dropdown
                 label="应用风格"
@@ -332,10 +352,11 @@ export function Composer({
             input={planning}
             models={models}
             close={() => setPlanning(undefined)}
-            accept={(prompt, build) => {
+            accept={(prompt, build, brief, modelOverride) => {
               setPlanning(undefined);
               if (build) {
-                onSubmit({ ...planning, prompt });
+                if (modelOverride) setModel(modelOverride);
+                onSubmit({ ...planning, prompt, brief, model: modelOverride ?? planning.model });
                 setSheet(undefined);
               } else {
                 setDraft(prompt);

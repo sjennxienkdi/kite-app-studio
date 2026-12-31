@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { previewPolicy, wrap, type FrameEvent } from "../../lib/renderer/sandbox";
+import {
+  previewPolicy,
+  wrap,
+  readAudit,
+  type InterfaceAudit,
+  type FrameEvent,
+} from "../../lib/renderer/sandbox";
 import { exportFile, inlineArt } from "../../lib/renderer";
 import { APIError } from "../api";
 import type { Patch } from "../../lib/domain/protocol";
@@ -15,6 +21,8 @@ interface Props {
   label: string;
   reload?: number;
   onProblem?: (message: string) => void;
+  onAudit?: (audit: InterfaceAudit | undefined) => void;
+  onSaved?: (version: number) => void;
   onReady?: (ready: boolean) => void;
   onStatus?: (status: SaveStatus) => void;
   onToast?: (text: string) => void;
@@ -52,6 +60,8 @@ export function Preview({
   label,
   reload = 0,
   onProblem,
+  onAudit,
+  onSaved,
   onReady,
   onStatus,
   onToast,
@@ -68,11 +78,11 @@ export function Preview({
   const retrySave = useRef<() => void>(() => {});
   const editing = !!visual && !projectId;
   const syncVisual = useRef<(() => void) | null>(null);
-  const handlers = useRef({ onProblem, onStatus, onToast, onReady, visual });
+  const handlers = useRef({ onProblem, onStatus, onToast, onReady, visual, onAudit, onSaved });
   useEffect(() => {
-    handlers.current = { onProblem, onStatus, onToast, onReady, visual };
+    handlers.current = { onProblem, onStatus, onToast, onReady, visual, onAudit, onSaved };
     if (editing) syncVisual.current?.();
-  }, [onProblem, onStatus, onToast, onReady, visual, editing]);
+  }, [onProblem, onStatus, onToast, onReady, visual, editing, onAudit, onSaved]);
   useEffect(() => {
     const token = crypto.randomUUID();
     let closed = false,
@@ -124,6 +134,7 @@ export function Preview({
     setError("");
     setLoading(true);
     handlers.current.onReady?.(false);
+    handlers.current.onAudit?.(undefined);
 
     function flush(keep = false) {
       clearTimeout(timer);
@@ -138,6 +149,7 @@ export function Preview({
         .then(() => {
           if (closed) return;
           channel?.postMessage(active.version);
+          handlers.current.onSaved?.(active.version);
           checkRemote();
           if (conflict) return;
           setSaveError("");
@@ -169,6 +181,8 @@ export function Preview({
       if (closed || ev.source !== el.contentWindow || ev.data?.kite !== token || ev.origin !== "null")
         return;
       const { type, key, value, message, rendered } = ev.data;
+      if ((type === "ready" || type === "audit") && projectId)
+        handlers.current.onAudit?.(readAudit(ev.data.audit));
       if (editing && (type === "pick" || type === "unpick")) {
         const cfg = handlers.current.visual;
         if (cfg?.mode !== "pick") return;

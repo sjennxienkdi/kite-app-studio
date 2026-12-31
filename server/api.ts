@@ -9,6 +9,7 @@ import {
   HttpError,
   idSchema,
   renameSchema,
+  reviewChangeSchema,
   type StreamEvent,
 } from "../lib/domain/protocol";
 import { checkHTML } from "../lib/agent/code";
@@ -145,9 +146,11 @@ export function createApi(db: StudioStore, config: Provider | null) {
         const input = commitSchema.parse(await body(req));
         return send(res, 200, { updated: db.commit(input) });
       }
-      const m = path.match(/^\/api\/projects\/([^/]+)(?:\/(state|archive|backup))?$/);
+      const m = path.match(/^\/api\/projects\/([^/]+)(?:\/(state|archive|backup|review))?$/);
       if (m) {
         const id = idSchema.parse(m[1]);
+        if (m[2] === "review" && method === "PATCH")
+          return send(res, 200, db.review(id, reviewChangeSchema.parse(await body(req))));
         if (m[2] === "backup" && method === "GET") return send(res, 200, db.backup(id));
         if (m[2] === "state") {
           if (method === "GET") return send(res, 200, db.snapshot(id));

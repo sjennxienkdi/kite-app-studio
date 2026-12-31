@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #f6f8fc;
+  background: #f1f4fa;
   --chat: clamp(355px, 29.2vw, 465px);
 }
 .studio-top,
@@ -31,7 +31,7 @@
   align-items: center;
 }
 .studio-top {
-  height: 64px;
+  height: 53px;
   flex: none;
   padding: 0 21px 0 25px;
   justify-content: space-between;
@@ -383,15 +383,17 @@
   background: #fff;
   min-width: 0;
   min-height: 0;
-  margin: 13px 14px 14px;
+  margin: 11px 12px 12px;
   border-radius: 16px;
   border: 1px solid #e1e6ee;
   overflow: hidden;
-  box-shadow: 0 2px 7px #192c5406;
+  box-shadow:
+    0 4px 16px #253c6009,
+    0 2px 4px #253c6005;
 }
 .workbar {
   position: relative;
-  height: 59px;
+  height: 49px;
   flex: none;
   padding: 0 13px;
   justify-content: space-between;

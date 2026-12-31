@@ -11,8 +11,11 @@ import {
 } from "react";
 import {
   CircleAlert,
+  ChevronRight,
   CircleCheck,
   CircleHelp,
+  ClipboardCheck,
+  Database,
   CodeXml,
   Download,
   ExternalLink,
@@ -64,7 +67,10 @@ import {
   type SessionDraft,
 } from "./queue";
 import { compile, inlineArt } from "../../lib/renderer";
-import { probe } from "../../lib/renderer/sandbox";
+import { probe, type InterfaceAudit } from "../../lib/renderer/sandbox";
+import { PlanCard, ReviewPanel } from "./ReviewPanel";
+import { reviewItems, type ReviewItem } from "./review";
+import "./lab.css";
 import { checkHTML } from "../../lib/agent/code";
 import { createRevision, type Progress } from "./agent";
 import { Appearance } from "./Appearance";
@@ -73,6 +79,7 @@ import { formatTime, type ProjectChange } from "../home/Projects";
 const CodePane = lazy(() => import("./CodePane"));
 const ElementEditor = lazy(() => import("./ElementEditor").then((m) => ({ default: m.ElementEditor })));
 const HistoryPanel = lazy(() => import("./HistoryPanel"));
+const DataPanel = lazy(() => import("./DataPanel"));
 
 type Props = {
   id: string;
@@ -172,6 +179,10 @@ export default function Studio({
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [small, setSmall] = useState(false);
   const [mobileChat, setMobileChat] = useState(false);
+  const [side, setSide] = useState<"chat" | "review" | "data">("chat");
+  const [audit, setAudit] = useState<InterfaceAudit>();
+  const [writing, setWriting] = useState("");
+  const [dataVersion, setDataVersion] = useState(0);
   const [mobileUpdate, setMobileUpdate] = useState(false);
   const [queue, dispatch] = useReducer(queueReducer, {
     items: recovered.items,
@@ -246,7 +257,7 @@ export default function Studio({
   const dataPending = status === "error" || status === "saving";
   const outdated = status === "outdated";
   const blocked = dataPending || outdated;
-  const locked = dirty !== null || busy || dataPending || outdated;
+  const locked = dirty !== null || busy || !!writing || dataPending || outdated;
   const guardLeave = dirty !== null || busy || dataPending || visualDirty;
   const canFix = prefs.model !== "local" && prefs.models.length > 0;
   const showPreview = () => {
@@ -257,6 +268,51 @@ export default function Studio({
     setMobileChat(false);
     setTab("code");
   };
+  const openChat = () => {
+    setSide("chat");
+    setMobileChat(true);
+  };
+  const openReview = () => {
+    setExpanded(false);
+    setMobileChat(true);
+    setTab("preview");
+    setSide("review");
+  };
+  const reviewAction = (mode: "save" | "mobile") => {
+    if (mode === "save") {
+      setRuntime("");
+      setReload((x) => x + 1);
+      notify("正在重载预览，请核对刚才的操作是否保留");
+    } else setSmall(true);
+    showPreview();
+  };
+  const addFeedback = (text: string) => {
+    const next = [draft, text].filter(Boolean).join("\n\n");
+    if (next.length > 3000) {
+      notify("当前对话草稿太长，请先精简。", { error: true });
+      return false;
+    }
+    setExpanded(false);
+    setDraft(next);
+    setSelectedContext("");
+    openChat();
+    requestAnimationFrame(() => document.getElementById("followup")?.focus());
+    notify("已把问题填入对话，确认后再发送");
+    return true;
+  };
+  async function checkItem(row: ReviewItem, checked: boolean) {
+    if (!current || locked) return;
+    setWriting(row.key);
+    try {
+      const result = await api.review(id, { revisionId: current.id, key: row.key, checked });
+      if (mounted.current)
+        setProject((p) => (p && latest(p).id === current.id ? { ...p, checked: result } : p));
+    } catch (e) {
+      failInfo((e as Error).message);
+    } finally {
+      if (mounted.current) setWriting("");
+    }
+  }
   const failInfo = useCallback((text: string) => notify(text, { error: true }), [notify]);
 
   async function commit(title: string, version: Revision) {
@@ -282,6 +338,8 @@ export default function Studio({
     showPreview();
     setMobileUpdate(true);
     setReadyRevision(undefined);
+    setSide("chat");
+    setAudit(undefined);
     setRuntime("");
     setRuntimeHidden(false);
     setHistoryId("");
@@ -302,6 +360,7 @@ export default function Studio({
       return;
     }
     const ctrl = new AbortController();
+    setSide("chat");
     abort.current = ctrl;
     if (queued) dispatch({ type: "start", id: jobId });
     const start = Date.now();
@@ -389,7 +448,7 @@ export default function Studio({
       ready: readyRevision,
       blocked: blocked || !!runtime || !!loadError || !prefs.model,
       busy: busy || loading || !!abort.current || !!initialTask.current,
-      editing: dirty !== null || !!panel || publishOpen,
+      editing: dirty !== null || !!panel || publishOpen || !!writing,
       failed: !!failure,
     });
     if (job && beforeSwitch.current) void build(job.input, job.id, true);
@@ -448,7 +507,7 @@ export default function Studio({
     const el = log.current;
     if (el) el.scrollTop = el.scrollHeight;
     if (mobileChat) setMobileUpdate(false);
-  }, [project?.versions.length, !!run, failure, mobileChat]);
+  }, [project?.versions.length, !!run, failure, mobileChat, side]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector("dialog[open]")) setExpanded(false);
@@ -518,6 +577,10 @@ export default function Studio({
     }
   }
   const versions = project?.versions ?? [];
+  const checks = useMemo(() => reviewItems(project?.versions ?? []), [project?.versions]);
+  const checked = project?.checked ?? [];
+  const completed = checks.filter((c) => checked.includes(c.key)).length;
+  const needsReview = !!runtime || !!audit?.missingSubmit;
   async function saveElements(output: Output, titles: string[]) {
     if (locked || !current || !project) throw Error("请先确认预览数据已保存。");
     setSaving(true);
@@ -570,6 +633,7 @@ export default function Studio({
         id: crypto.randomUUID(),
         created: Date.now(),
         engine: "restore",
+        brief: undefined,
         modelName: undefined,
         activity: undefined,
         request: "恢复到版本 " + (historyIndex + 1),
@@ -589,6 +653,7 @@ export default function Studio({
     setPanel("history");
   }
   function jump(v: Revision) {
+    setSide("chat");
     setJumpTo(v.id);
     setExpanded(false);
     setMobileChat(true);
@@ -706,7 +771,7 @@ export default function Studio({
             <span>版本历史</span>
           </button>
           <button
-            className="primary export"
+            className="secondary export"
             aria-label="导出与发布检查"
             onClick={() => setPublishOpen(true)}
             disabled={!project || dirty !== null || busy}
@@ -718,7 +783,7 @@ export default function Studio({
         </div>
       </header>
       <div className="mobile-tabs">
-        <button aria-pressed={mobileChat} onClick={() => setMobileChat(true)}>
+        <button aria-pressed={mobileChat} onClick={openChat}>
           <MessageSquare size={15} />
           对话
         </button>
@@ -745,12 +810,22 @@ export default function Studio({
         </button>
       </div>
       <div className="studio-layout">
-        <section className="chat">
+        <section className={"chat side-" + side}>
           <div className="chat-top">
-            <h2>
-              <MessageSquare size={18} />
-              对话
-            </h2>
+            <nav aria-label="项目工具" className="lab-tabs">
+              <button aria-pressed={side === "chat"} onClick={() => setSide("chat")}>
+                <MessageSquare />
+                对话
+              </button>
+              <button aria-pressed={side === "review"} onClick={openReview} disabled={!current}>
+                <ClipboardCheck />
+                验收{needsReview && <i aria-label="发现待检查项" />}
+              </button>
+              <button aria-pressed={side === "data"} onClick={() => setSide("data")} disabled={!current}>
+                <Database />
+                数据
+              </button>
+            </nav>
             <div>
               <IconButton label="使用指南" onClick={onHelp}>
                 <CircleHelp />
@@ -765,6 +840,48 @@ export default function Studio({
               </IconButton>
             </div>
           </div>
+          {current && side === "review" && (
+            <ReviewPanel
+              key={current.id}
+              items={checks}
+              checked={checked}
+              version={versions.length}
+              brief={versions[0].brief}
+              ready={readyRevision === current.id}
+              audit={audit}
+              status={status}
+              runtime={runtime}
+              writing={writing}
+              locked={locked}
+              onCheck={checkItem}
+              onDraft={addFeedback}
+              onAction={reviewAction}
+              onExport={() => setPublishOpen(true)}
+              onPreview={showPreview}
+            />
+          )}
+          {current && side === "data" && (
+            <Suspense
+              fallback={
+                <div className="waiting">
+                  <Spinner />
+                  正在读取数据
+                </div>
+              }
+            >
+              <DataPanel
+                key={current.id}
+                projectId={id}
+                name={project!.name}
+                output={current.output}
+                status={status}
+                version={dataVersion}
+                notify={notify}
+                showPreview={showPreview}
+                locked={locked}
+              />
+            </Suspense>
+          )}
           <div className="chat-log" ref={log}>
             {versions.map((v, index) => (
               <div
@@ -773,7 +890,8 @@ export default function Studio({
                 tabIndex={-1}
                 className={"exchange" + (jumpTo === v.id ? " highlighted" : "")}
               >
-                <div className="prompt-bubble">{v.request}</div>
+                <div className="prompt-bubble">{v.brief?.original ?? v.request}</div>
+                {v.brief && <PlanCard brief={v.brief} />}
                 <AgentTitle sub={v.modelName || names[v.engine]} />
                 <AgentTimeline events={v.activity} />
                 <p>{v.summary}</p>
@@ -801,6 +919,24 @@ export default function Studio({
                   </span>
                   {current === v ? <CircleCheck size={18} /> : <History size={17} />}
                 </button>
+                {current === v && !run && (
+                  <button className={"review-link" + (needsReview ? " issue" : "")} onClick={openReview}>
+                    {needsReview ? <CircleAlert size={16} /> : <ClipboardCheck size={16} />}
+                    <span>
+                      {runtime
+                        ? "查看运行问题"
+                        : audit?.missingSubmit
+                          ? "核对表单提交入口"
+                          : completed === checks.length
+                            ? "试用清单已完成"
+                            : "对照清单试用"}
+                    </span>
+                    <small>
+                      {completed}/{checks.length}
+                    </small>
+                    <ChevronRight size={14} />
+                  </button>
+                )}
               </div>
             ))}
             {failures.some((f) => f.id !== failure?.id) && (
@@ -835,7 +971,8 @@ export default function Studio({
             )}
             {run && (
               <div className="exchange">
-                <div className="prompt-bubble">{run.input.prompt}</div>
+                <div className="prompt-bubble">{run.input.brief?.original ?? run.input.prompt}</div>
+                {run.input.brief && <PlanCard brief={run.input.brief} />}
                 <AgentTitle sub={modelName(run.input.model)} />
                 <div className="status-line">
                   <Spinner size={16} />
@@ -860,7 +997,10 @@ export default function Studio({
             )}
             {failure && (
               <div className="exchange">
-                <div className="prompt-bubble">{failure.input.prompt}</div>
+                <div className="prompt-bubble">
+                  {failure.input.brief?.original ?? failure.input.prompt}
+                </div>
+                {failure.input.brief && <PlanCard brief={failure.input.brief} />}
                 <AgentTitle sub={modelName(failure.input.model)} />
                 <AgentTimeline events={failure.events} mode={failure.stopped ? "stopped" : "failed"} />
                 <p className="agent-note" role="alert">
@@ -1052,7 +1192,7 @@ export default function Studio({
           </div>
           {current && mobileUpdate && tab === "preview" && !busy && !runtime && !blocked && (
             <div className={"mobile-update" + (current.notes?.length ? " has-note" : "")} role="status">
-              <button className="update-detail" onClick={() => setMobileChat(true)}>
+              <button className="update-detail" onClick={openChat}>
                 <strong>v{versions.length}</strong>
                 <span>{current.notes?.at(-1) || current.summary}</span>
                 <small>详情</small>
@@ -1115,6 +1255,8 @@ export default function Studio({
                   onProblem={reportProblem}
                   onReady={(ready) => setReadyRevision(ready ? current.id : undefined)}
                   onStatus={setStatus}
+                  onSaved={setDataVersion}
+                  onAudit={setAudit}
                   onToast={failInfo}
                 />
               ) : run ? (
@@ -1194,7 +1336,7 @@ export default function Studio({
                 停止生成
               </button>
             ) : (
-              <button className="primary" onClick={() => setMobileChat(true)}>
+              <button className="primary" onClick={openChat}>
                 <MessageSquare size={15} />
                 {current ? "继续修改" : "编辑需求"}
               </button>
@@ -1259,6 +1401,7 @@ export default function Studio({
             setSmall(mobile);
             showPreview();
             setPublishOpen(false);
+            notify(mobile ? "已切换为手机预览" : "已切换为桌面预览");
           }}
           source={() => {
             showCode();
@@ -1267,9 +1410,7 @@ export default function Studio({
           }}
           revise={(text) => {
             setPublishOpen(false);
-            setMobileChat(true);
-            setDraft((value) => (value ? value + "\n" + text : text));
-            requestAnimationFrame(() => document.getElementById("followup")?.focus());
+            addFeedback(text);
           }}
         />
       )}
@@ -1298,10 +1439,10 @@ export default function Studio({
                     if (prefs.model === "local") prefs.setModel("auto");
                     const lines = value.split("\n");
                     const request = lines.pop() || value;
-                    setSelectedContext(lines.join(" "));
+                    setSelectedContext(lines.join("\n"));
                     setPanel(null);
                     setExpanded(false);
-                    setMobileChat(true);
+                    openChat();
                     setDraft((text) => (text ? text + "\n\n" + request : request));
                     requestAnimationFrame(() => document.getElementById("followup")?.focus());
                     notify("已带入选中位置，请确认后发送");

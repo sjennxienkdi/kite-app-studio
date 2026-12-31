@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApprovedBrief } from "./brief";
 import { visualRuleSchema } from "./visual";
 
 export const kinds = [
@@ -146,6 +147,7 @@ export interface Revision {
   output: Output;
   notes?: string[];
   activity?: Activity[];
+  brief?: ApprovedBrief;
 }
 export interface Project {
   id: string;
@@ -153,6 +155,7 @@ export interface Project {
   created: number;
   updated: number;
   versions: Revision[];
+  checked?: string[];
 }
 export type StorageState = Record<string, string>;
 export const LIMITS = {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { approvedBriefSchema } from "./brief";
 import { activitySchema, blueprintSchema, LIMITS, looks, type StorageState } from "./blueprint";
 
 export const idSchema = z.string().uuid();
@@ -29,6 +30,14 @@ export type Settings = { product: string; models: string[]; defaultModel: string
 export type Snapshot = { state: StorageState; version: number };
 export type Patch = { clear: boolean; changes: Record<string, string | null> };
 export type StateUpdate = Patch & { base: number; operationId?: string };
+export const reviewChangeSchema = z
+  .object({
+    revisionId: idSchema,
+    key: z.string().regex(/^(?:feature[0-9]|choice[0-2]|request|save|mobile|extra)$/),
+    checked: z.boolean(),
+  })
+  .strict();
+export type ReviewChange = z.infer<typeof reviewChangeSchema>;
 
 export const revisionSchema = z
   .object({
@@ -40,6 +49,7 @@ export const revisionSchema = z
     modelName: z.string().max(180).optional(),
     notes: z.array(z.string().max(600)).max(8).optional(),
     activity: z.array(activitySchema).min(1).max(16).optional(),
+    brief: approvedBriefSchema.optional(),
     output: z.discriminatedUnion("type", [
       z.object({ type: z.literal("app"), plan: blueprintSchema }).strict(),
       z.object({ type: z.literal("code"), html }).strict(),

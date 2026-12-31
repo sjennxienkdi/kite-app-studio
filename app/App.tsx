@@ -23,6 +23,7 @@ export default function App() {
   const clear = useCallback(() => setNotice(null), []);
   const [models, setModels] = useState<string[]>([]);
   const [model, setActiveModel] = useState("");
+  const [projectModels, setProjectModels] = useState<Record<string, string>>({});
   const [change, setChange] = useState<ProjectChange>();
   const leaveGuard = useRef<(() => boolean) | null>(null);
   const [style, setStyle] = useState<StyleChoice>("auto");
@@ -32,12 +33,34 @@ export default function App() {
     setIdea(value);
     sessionStorage.setItem("kite:idea", value);
   };
-  const setModel = (m: string) => {
-    setActiveModel(m);
-    localStorage.setItem("kite:engine", m);
-  };
-  const prefs: Prefs = { model, models, setModel, style, setStyle };
   const route = hash.match(/^#\/(p|run)\/([a-f0-9-]{36})$/);
+  const pid = route?.[2];
+  const chooseModel = (id: string | undefined, m: string) => {
+    if (id) setProjectModels((prev) => ({ ...prev, [id]: m }));
+    else setActiveModel(m);
+    try {
+      localStorage.setItem(id ? "kite:engine:" + id : "kite:engine", m);
+    } catch {
+      /* keep working for this session */
+    }
+  };
+  let activeModel = model;
+  if (pid && model) {
+    let saved = projectModels[pid];
+    try {
+      saved ??= localStorage.getItem("kite:engine:" + pid) ?? "";
+    } catch {
+      /* use the default */
+    }
+    activeModel = saved && [...models, "local"].includes(saved) ? saved : (models[0] ?? "local");
+  }
+  const prefs: Prefs = {
+    model: activeModel,
+    models,
+    setModel: (m) => chooseModel(pid, m),
+    style,
+    setStyle,
+  };
   const close = () => setDialog(null);
   useEffect(() => {
     const changed = (event: HashChangeEvent) => {
@@ -94,6 +117,7 @@ export default function App() {
   function build(input: BuildInput) {
     const id = crypto.randomUUID();
     start.current = { id, input };
+    chooseModel(id, input.model);
     setDraft("");
     open(id);
   }

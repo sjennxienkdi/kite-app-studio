@@ -1,0 +1,485 @@
+.studio .chat-top {
+  padding: 9px 14px;
+  gap: 5px;
+  min-height: 53px;
+  border-bottom: 1px solid #ebeff5;
+}
+.studio .chat-top > div {
+  gap: 1px;
+}
+.chat.side-data .chat-footer,
+.chat.side-data .chat-log,
+.chat.side-review .chat-footer,
+.chat.side-review .chat-log {
+  display: none;
+}
+.lab-tabs {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.lab-tabs button {
+  height: 33px;
+  gap: 6px;
+  padding: 0 10px;
+  color: #606e84;
+  border-radius: 9px;
+  font-weight: 550;
+  font-size: 14px;
+  position: relative;
+}
+.lab-tabs svg {
+  width: 16px;
+  height: 16px;
+}
+.lab-tabs button:hover {
+  background: var(--hover);
+}
+.lab-tabs button[aria-pressed="true"] {
+  background: var(--tint);
+  color: #285ec8;
+}
+.lab-tabs i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: #eb8650;
+  top: 5px;
+  right: 3px;
+}
+.lab-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.lab-heading,
+.test-title,
+.data-stats,
+.data-csv,
+.branch-project > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lab-heading {
+  margin-bottom: 13px;
+}
+.lab-heading h3 {
+  font-size: 18px;
+  letter-spacing: -0.25px;
+}
+.lab-heading span,
+.test-title b {
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  color: #3065c8;
+  padding: 2px 8px;
+  background: var(--tint);
+}
+.lab-panel h4 {
+  font-size: 14px;
+  font-weight: 650;
+  color: #283b55;
+  margin: 0;
+}
+.lab-panel .icon-btn {
+  width: 29px;
+  height: 29px;
+  color: #73839e;
+  flex: none;
+}
+.lab-panel .icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.lab-panel progress {
+  height: 6px;
+  width: 100%;
+  accent-color: #3979ed;
+  margin: 10px 0 3px;
+  display: block;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.lab-panel progress::-webkit-progress-bar {
+  background: #ebeff6;
+}
+.lab-panel progress::-webkit-progress-value {
+  background: #3979ed;
+  border-radius: 8px;
+}
+.lab-panel .lab-hint,
+.lab-panel small,
+.brief-recap small {
+  font-size: 12px;
+  color: #6a7890;
+  line-height: 1.65;
+  display: block;
+}
+.lab-hint {
+  margin: 7px 0 11px;
+}
+.brief-recap {
+  width: 100%;
+  background: #fbfcff;
+  border-radius: 12px;
+  border: 1px solid #dbe5f7;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.lab-panel .brief-recap {
+  margin-bottom: 15px;
+}
+.brief-recap summary,
+.data-rows summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+}
+.brief-recap summary::-webkit-details-marker,
+.data-rows summary::-webkit-details-marker {
+  display: none;
+}
+.brief-recap summary > div {
+  flex: 1;
+  min-width: 0;
+}
+.brief-recap summary strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #253854;
+  font-size: 14px;
+}
+.brief-recap summary svg {
+  color: #3671d9;
+  flex: none;
+}
+.brief-recap > div {
+  padding: 4px 15px 14px;
+  border-top: 1px solid #e8edf6;
+}
+.brief-recap > div p,
+.brief-recap > div li {
+  font-size: 13px;
+  line-height: 1.65;
+  color: #42546d;
+  margin: 5px 0;
+}
+.brief-recap > div ol {
+  padding-left: 17px;
+  margin: 10px 0;
+}
+.brief-recap[open] summary > svg:last-child,
+.data-rows details[open] summary svg {
+  transform: rotate(90deg);
+}
+.review-link {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  font-size: 13px;
+  color: #3564b5;
+  border-radius: 9px;
+  padding: 8px 10px;
+  width: 100%;
+  background: #f3f7fe;
+}
+.review-link span {
+  flex: 1;
+}
+.review-link small {
+  font-size: 12px;
+}
+.review-link:hover {
+  background: #eaf2ff;
+}
+.review-link.issue,
+.audit-issue {
+  background: #fff6e9;
+  color: #92500d;
+}
+.audit-block {
+  margin-bottom: 20px;
+  background: #f7f9fc;
+  border-radius: 12px;
+  padding: 13px 15px;
+}
+.audit-block p,
+.audit-issue button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0;
+  color: #3f536f;
+  font-size: 13px;
+}
+.audit-block p svg {
+  flex: none;
+  color: #558875;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  background: #28a87d;
+  border-radius: 50%;
+  margin-inline: 4px;
+}
+.status-dot:not(.saved) {
+  background: #e69b47;
+}
+.audit-issue {
+  font-size: 13px;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  border-radius: 9px;
+  margin: 10px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.audit-issue button {
+  font-weight: 600;
+  color: #8f500a;
+  margin-bottom: 1px;
+}
+.test-item,
+.test-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.test-item {
+  padding: 10px 0;
+  border-top: 1px solid #edf0f5;
+}
+.test-check {
+  gap: 9px;
+  flex: 1;
+  text-align: left;
+  color: #2d3b52;
+  font-size: 14px;
+  line-height: 1.65;
+  padding: 3px 0;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.test-check i {
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid #b8c4d4;
+  border-radius: 5px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-top: 3px;
+}
+.test-check:hover i {
+  border-color: var(--brand);
+}
+.test-item.is-done i {
+  background: #219370;
+  border-color: #219370;
+  color: white;
+}
+.test-item.is-done span {
+  color: #697991;
+}
+.test-report,
+.test-report textarea,
+.test-expected,
+.data-items select,
+.data-search,
+.data-stats {
+  display: flex;
+  width: 100%;
+  font-size: 14px;
+  gap: 6px;
+  color: #2c3d55;
+}
+.test-expected {
+  background: var(--tint);
+  border-radius: 12px;
+  padding: 14px 15px;
+  margin: 10px 0 16px;
+  flex-direction: column;
+}
+.test-expected b {
+  font-size: 12px;
+  color: #3564b5;
+}
+.test-report {
+  flex-direction: column;
+  font-weight: 600;
+}
+.test-report textarea,
+.data-items select,
+.data-search {
+  resize: vertical;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-weight: 400;
+  padding: 10px 12px;
+  line-height: 1.65;
+  outline-offset: 3px;
+}
+.data-search {
+  align-items: center;
+  padding: 0 11px;
+  color: #73829b;
+  margin: 9px 0;
+}
+.data-search input {
+  min-width: 0;
+  width: 100%;
+  height: 38px;
+  background: none;
+  border: 0;
+  font-size: 14px;
+  color: #334562;
+}
+.data-items select {
+  background: #fff;
+  padding-block: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lab-panel .lab-full {
+  width: 100%;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.data-stats {
+  align-items: center;
+  background: #f1f6ff;
+  color: #365e9d;
+  padding: 11px 13px;
+  border-radius: 11px;
+  margin: 12px 0;
+}
+.data-stats span,
+.data-csv {
+  color: #657792;
+  font-size: 12px;
+}
+.data-stats span {
+  margin-left: auto;
+}
+.data-csv {
+  margin: 15px 0 8px;
+}
+.data-csv button {
+  color: var(--brand);
+  font-size: 12px;
+}
+.data-rows {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.data-rows:empty {
+  display: none;
+}
+.data-rows details + details {
+  border-top: 1px solid #ebeff5;
+}
+.data-rows summary {
+  padding: 10px 9px;
+  gap: 6px;
+  color: #354967;
+}
+.data-rows summary span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.data-rows summary:hover,
+.data-rows details[open] {
+  background: #f8faff;
+}
+.data-rows summary svg {
+  color: #6681a2;
+  flex: none;
+}
+.data-rows dl {
+  margin: 0;
+  padding: 0 15px 10px;
+}
+.data-rows dl > div {
+  display: grid;
+  grid-template-columns: minmax(62px, 30%) 1fr;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.data-rows dt {
+  color: #77859b;
+}
+.data-rows dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.data-empty {
+  text-align: center;
+  margin: 20px 0;
+  color: #60718a;
+  font-size: 13px;
+}
+.data-empty b {
+  display: block;
+  margin: 4px 0;
+}
+.branch-project {
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.branch-project > div button {
+  flex: 1;
+  padding: 9px 4px;
+  font-size: 13px;
+  gap: 4px;
+}
+@media (max-width: 1215px) {
+  .lab-tabs button {
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .studio .chat-top {
+    padding-inline: 12px;
+  }
+  .lab-panel {
+    padding: 16px;
+  }
+}
+@media (max-width: 365px) {
+  .lab-tabs button {
+    padding: 0 7px;
+  }
+  .lab-tabs svg {
+    width: 14px;
+  }
+  .lab-tabs button {
+    gap: 3px;
+    font-size: 13px;
+  }
+  .studio .chat-top {
+    padding-inline: 9px;
+  }
+}

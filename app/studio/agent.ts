@@ -40,7 +40,12 @@ async function inspect(source: string, signal: AbortSignal, seed: StorageState) 
 export async function createRevision(ctx: Context): Promise<{ name: string; version: Revision }> {
   const { input, signal, previous, projectId, models, update } = ctx;
   const { prompt, style, sheet } = input;
-  const revision = () => ({ request: prompt, id: crypto.randomUUID(), created: Date.now() });
+  const revision = () => ({
+    request: prompt,
+    id: crypto.randomUUID(),
+    created: Date.now(),
+    brief: input.brief,
+  });
   const auto = input.model === "auto",
     local = input.model === "local";
   const model = auto ? models.find((m) => !["auto", "local"].includes(m)) : input.model;
