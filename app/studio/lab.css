@@ -595,3 +595,149 @@
 .release-runtime svg {
   flex: none;
 }
+.code-review-modal {
+  width: min(94vw, 700px);
+  max-width: min(94vw, 700px);
+}
+.code-review-body {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(68dvh, 720px);
+  overflow: auto;
+}
+.source-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 540;
+  color: #3e5677;
+}
+.source-badge span {
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: #4367a4;
+  background: #edf4fc;
+  white-space: nowrap;
+}
+.code-review-body label {
+  display: grid;
+  gap: 8px;
+  color: #314463;
+  font-size: 14px;
+  font-weight: 550;
+}
+.code-review-body select,
+.code-review-body textarea {
+  border-radius: 10px;
+  background: white;
+  font: inherit;
+  font-weight: 400;
+  padding: 10px 12px;
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid #d6dfed;
+  resize: vertical;
+}
+.code-review-body .source-note,
+.code-review-body .source-error {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.code-review-body .source-error {
+  color: #b43333;
+}
+.review-running {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 0;
+  color: #506484;
+  font-size: 14px;
+}
+.review-summary {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f5f8fd;
+}
+.code-findings {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.code-finding {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--muted);
+  border-radius: 12px;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+.code-finding.high {
+  border-left-color: #c94b4b;
+}
+.code-finding.medium {
+  border-left-color: #c58a27;
+}
+.code-finding.low {
+  border-left-color: #5686b8;
+}
+.code-finding strong {
+  font-size: 15px;
+  color: #152d47;
+}
+.code-finding p {
+  margin: 7px 0 0;
+  color: #41516a;
+  font-size: 14px;
+}
+.code-finding details {
+  font-size: 13px;
+  margin-top: 8px;
+  color: #4469ac;
+}
+.code-finding summary {
+  cursor: pointer;
+}
+.code-finding pre {
+  white-space: pre-wrap;
+  background: #19263a;
+  color: #e5edf9;
+  font:
+    12px/1.65 Consolas,
+    monospace;
+  padding: 12px;
+  border-radius: 8px;
+}
+.code-finding .plain {
+  color: #285bcc;
+  margin-top: 7px;
+  padding: 5px 0;
+}
+
+.data-scene-note {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f2f6ff;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #415575;
+}
+
+.capture-dialog .modal-inner {
+  max-width: 520px;
+}
+.model-count {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #edf4ff;
+  color: #1f4b9a;
+  font-weight: 650;
+}

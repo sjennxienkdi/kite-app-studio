@@ -19,6 +19,7 @@ export class APIError extends Error {
   }
 }
 import type { Summary } from "../server/store";
+import { parseReview, type CodeReview } from "../lib/agent/review";
 
 const headers = { "x-kite-client": "studio", "content-type": "application/json" };
 async function checked(url: string, init: RequestInit) {
@@ -71,7 +72,8 @@ export async function generateStream(
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let data = "",
-    buf = "";
+    buf = "",
+    receivedEnd = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -82,14 +84,47 @@ export async function generateStream(
         if (!s.trim()) continue;
         const evt: StreamEvent = JSON.parse(s);
         if (evt.type === "error") throw new Error(evt.message);
-        if (evt.type === "done") return data;
+        if (evt.type === "done") {
+          receivedEnd = true;
+          continue;
+        }
+        if (receivedEnd) throw Error("模型返回了异常的结束标记。");
         data += evt.text;
         onDelta(data);
       }
-      if (done) break;
+      if (done) {
+        if (receivedEnd && !buf.trim()) return data;
+        break;
+      }
     }
     throw new Error("与模型的连接中断，未保存不完整的版本。");
   } finally {
-    await reader.cancel().catch(() => {});
+    if (!receivedEnd) await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export async function reviewSource(
+  source: string,
+  model: string,
+  signal: AbortSignal,
+  focus = "",
+): Promise<CodeReview> {
+  if (!model || model === "auto" || model === "local") throw Error("请选择一个可审查源码的模型。");
+  const raw = await generateStream(
+    {
+      task: "review",
+      model,
+      prompt: focus.trim() || "审查当前源码，给出有源码证据的问题和可验证的修复建议。",
+      style: "auto",
+      previous: source,
+    },
+    signal,
+    () => {},
+  );
+  try {
+    return parseReview(raw, source);
+  } catch {
+    throw Error("未收到完整的审查报告。请重试或换一个模型。");
   }
 }

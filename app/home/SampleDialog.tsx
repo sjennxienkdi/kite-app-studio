@@ -1,25 +1,27 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CopyPlus, Monitor, Smartphone, X } from "lucide-react";
 import { Preview } from "../ui/Preview";
 import { IconButton, Modal, Spinner } from "../ui/common";
-import { type Sample, samplePlan } from "./samples";
+import { type Sample, samplePlan, sceneSamples } from "./samples";
 import { compile } from "../../lib/renderer";
 import { api } from "../api";
 
 export function SampleDialog({
   sample,
+  onScene,
   onClose,
   onOpen,
 }: {
   sample: Sample;
+  onScene: (s: (typeof sceneSamples)[number]) => void;
   onClose: () => void;
   onOpen: (id: string) => void;
 }) {
   const [mobile, setMobile] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [plan] = useState(() => samplePlan(sample));
-  const [html] = useState(() => compile({ type: "app", plan }));
+  const plan = useMemo(() => samplePlan(sample), [sample]);
+  const html = useMemo(() => compile({ type: "app", plan }), [plan]);
   async function create() {
     if (busy) return;
     setBusy(true);
@@ -68,13 +70,38 @@ export function SampleDialog({
           <X />
         </IconButton>
       </header>
+      {sample.kind === "scene3d" && (
+        <nav className="choose-scene" aria-label="选择三维示例">
+          {sceneSamples.map((entry) => (
+            <button
+              key={entry.key}
+              type="button"
+              disabled={busy}
+              aria-pressed={entry === sample}
+              onClick={() => {
+                setError("");
+                onScene(entry);
+              }}
+            >
+              {entry.label}
+            </button>
+          ))}
+          <span>切换示例会重置试用中的修改</span>
+        </nav>
+      )}
       {error && (
         <p className="inline-error" role="alert">
           {error}
         </p>
       )}
       <div className={"sample-screen" + (mobile ? " narrow" : "")}>
-        <Preview label={sample.name} html={html} onProblem={setError} onToast={setError} />
+        <Preview
+          key={sample.name}
+          label={sample.name}
+          html={html}
+          onProblem={setError}
+          onToast={setError}
+        />
       </div>
     </Modal>
   );

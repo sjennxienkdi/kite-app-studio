@@ -1,3 +1,4 @@
+import { reviewMarker } from "../../lib/agent/review";
 import { generateStream } from "../api";
 import { loadState } from "../state";
 import { type BuildInput, modelName } from "../ui/Composer";
@@ -6,6 +7,7 @@ import { infer } from "../../lib/agent/semantic";
 import { planApp, type PlanResult } from "../../lib/agent/planner";
 import { metadata, checkHTML, parseDocument, stripMeta } from "../../lib/agent/code";
 import { proposal, refine } from "../../lib/agent/compose";
+import { generateScene, sceneRoute } from "../../lib/agent/modelScene";
 import { selectedMarker } from "../../lib/domain/visual";
 import { compile } from "../../lib/renderer";
 import { probe } from "../../lib/renderer/sandbox";
@@ -53,12 +55,69 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
   const seed = previous ? await loadState(projectId) : {};
   const notes: string[] = [];
   signal.throwIfAborted();
-  const fixing = !!previous && /请修复 v\d+ 预览中的运行错误/.test(prompt);
+  const fixing =
+    !!previous && (prompt.includes(reviewMarker) || /请修复 v\d+ 预览中的运行错误/.test(prompt));
   if (fixing && local) throw Error("修复运行错误需要智能模式。也可以打开代码手动修改。");
   const targeted = !!previous && (prompt.includes(selectedMarker) || fixing);
   if (targeted && local)
     throw new Error("点选修改交互需要大模型。请切换到智能模式，或用点选编辑直接改文字和样式。");
-  if ((local || auto) && !targeted && (!previous || plan)) {
+  const route = !targeted && !sheet && (!previous || plan) ? sceneRoute(prompt, plan) : "normal";
+  let custom = route === "code";
+  if (!local && route === "scene" && model) {
+    update({ step: "understand", detail: "正在识别造型、材质与关节" });
+    update({ step: "plan", detail: plan ? "读取当前版本的模型结构" : "规划三维结构与交互" });
+    const scene = await generateScene({
+      model,
+      prompt,
+      style,
+      previous: plan,
+      signal,
+      request: async (req) => {
+        const step = req.diagnostic ? "repair" : "code";
+        const detail = req.diagnostic
+          ? "校验发现问题，正在修正场景参数"
+          : plan
+            ? "正在局部调整模型部件"
+            : "正在生成参数化部件与关节";
+        update({ step, detail });
+        let last = 0;
+        return generateStream(req, signal, (chunk) => {
+          if (performance.now() - last < 100) return;
+          last = performance.now();
+          update({ step, detail, outputSize: chunk.length });
+        });
+      },
+      inspect: async (generated) => {
+        const source = compile({ type: "app", plan: generated.plan });
+        const section = generated.plan.sections[0].scene!;
+        update({
+          step: "check",
+          source,
+          name: generated.plan.name,
+          detail:
+            "正在试运行 " + section.objects.length + " 个部件与 " + section.joints.length + " 个关节",
+        });
+        await inspect(source, signal, seed);
+      },
+    });
+    if (scene) {
+      if (scene.repaired) notes.push("第一次生成未通过校验，已修正并重新试运行。");
+      return {
+        name: scene.plan.name,
+        version: {
+          ...revision(),
+          engine: "model",
+          modelName: modelName(model) + " · 三维建模",
+          summary: scene.summary,
+          output: { type: "app", plan: scene.plan },
+          notes,
+        },
+      };
+    }
+    custom = true;
+    update({ step: "plan", route: "custom", detail: "需要定制交互，转入编程" });
+  }
+  if ((local || (auto && !custom)) && !targeted && (!previous || plan)) {
     update({ step: "understand", detail: "正在分析意图与页面需求" });
     const scores = await infer(prompt, signal);
     if (!scores) notes.push("语义模型加载较慢，本次使用文字匹配选择功能。");

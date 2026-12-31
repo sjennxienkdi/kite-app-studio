@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   BookOpen,
+  Box,
   CheckSquare,
   RefreshCw,
   PanelsTopLeft,
@@ -21,6 +22,7 @@ import { Gallery } from "./Gallery";
 import { ideas, type Sample } from "./samples";
 
 const icons: Record<string, LucideIcon> = {
+  cube: Box,
   tasks: CheckSquare,
   wallet: Wallet,
   focus: Timer,

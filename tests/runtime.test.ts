@@ -406,16 +406,108 @@ test("3d scene objects, selection, editing and persistence work in the sandbox",
   }).plan;
   const a = mount(scene);
   try {
-    assert.equal(a.document.querySelectorAll(".scene3d-object").length, 3);
+    assert.equal(a.document.querySelectorAll(".part-select option").length, 3);
     a.click("添加球体");
-    assert.equal(a.document.querySelectorAll(".scene3d-object").length, 4);
+    assert.equal(a.document.querySelectorAll(".part-select option").length, 4);
     const saved = JSON.parse(a.localStorage.getItem("kite:scene3d:scene3d")!);
     assert.equal(saved.objects.length, 4);
     assert.equal(saved.objects.at(-1).type, "sphere");
-    assert.ok(a.document.querySelector('[aria-label="选择新球体"]'));
+    assert.equal(
+      (a.document.querySelector(".part-select select") as HTMLSelectElement).selectedOptions[0]
+        .textContent,
+      "新球体 · 球体",
+    );
     a.click("删除对象");
     assert.equal(JSON.parse(a.localStorage.getItem("kite:scene3d:scene3d")!).objects.length, 3);
   } finally {
     a.close();
+  }
+});
+
+const sceneKey = "kite:scene3d:scene3d";
+function scenePlan(subject: string) {
+  return planApp({ prompt: "创建参数化三维" + subject, style: "auto", scores: {} }).plan;
+}
+test("keyboard groups, undo and redo, array edits, multiple poses and light levels survive reload", () => {
+  const plan = scenePlan("机械键盘");
+  const a = mount(plan);
+  let saved = "";
+  try {
+    const state = () => JSON.parse(a.localStorage.getItem(sceneKey)!);
+    const key = (id: string) => state().objects.find((p: { id: string }) => p.id === id);
+    assert.match(a.document.querySelector(".mesh-count")!.textContent!, /64 实体/);
+    a.change("键盘倾角", "12");
+    a.change("灯光亮度", "72");
+    a.click("保存方案 A");
+    a.change("选择部件", "digits");
+    a.document.querySelector<HTMLInputElement>(".tint-group input")!.click();
+    a.click("配色 #078679");
+    assert.equal(key("digits").color, "#078679");
+    assert.equal(key("alpha2").color, "#078679");
+    assert.notEqual(key("enter").color, "#078679");
+    a.change("阵列数量", "9");
+    a.click("应用阵列");
+    assert.equal(key("digits").repeat.count, 9);
+    a.click("撤销上一步");
+    assert.equal(key("digits").repeat.count, 12);
+    a.click("重做");
+    assert.equal(key("digits").repeat.count, 9);
+    a.click("复制部件");
+    assert.equal(state().objects.length, 19);
+    assert.equal(state().joints[0].parts.length, 19);
+    a.click("删除对象");
+    assert.equal(state().joints[0].parts.length, 18);
+    a.change("键盘倾角", "20");
+    a.click("保存方案 B");
+    a.click("切换到方案 A");
+    assert.equal(state().angles.键盘倾角, 12);
+    assert.equal(key("digits").repeat.count, 12);
+    saved = a.localStorage.getItem(sceneKey)!;
+  } finally {
+    a.close();
+  }
+  const b = mount(plan, { [sceneKey]: saved });
+  try {
+    b.click("切换到方案 B");
+    const result = JSON.parse(b.localStorage.getItem(sceneKey)!);
+    assert.equal(result.angles.键盘倾角, 20);
+    assert.equal(result.brightness, 72);
+    assert.equal(result.objects.find((p: { id: string }) => p.id === "digits").repeat.count, 9);
+  } finally {
+    b.close();
+  }
+});
+test("new versions patch only changed axes, preserve manual parts, local joint settings and independent snapshots", () => {
+  const plan = scenePlan("台灯");
+  const old = mount(plan);
+  let saved = "";
+  try {
+    old.change("选择部件", "base");
+    old.change("尺寸X", "3.2");
+    old.change("灯臂角度", "16");
+    old.click("添加球体");
+    old.change("对象名称", "手动加的球体");
+    old.click("保存方案 A");
+    saved = old.localStorage.getItem(sceneKey)!;
+  } finally {
+    old.close();
+  }
+  const revised = structuredClone(plan);
+  const scene = revised.sections[0].scene!;
+  scene.objects.find((o) => o.id === "shade")!.color = "#1234A7";
+  scene.objects.find((o) => o.id === "base")!.size[2] = 3;
+  const newer = mount(revised, { [sceneKey]: saved });
+  try {
+    const read = () => JSON.parse(newer.localStorage.getItem(sceneKey)!);
+    assert.deepEqual(read().objects.find((p: { id: string }) => p.id === "base").size, [3.2, 0.25, 3]);
+    assert.equal(read().objects[0].color, "#1234A7");
+    assert.equal(read().angles.灯臂角度, 16);
+    assert.equal(read().objects.at(-1).name, "手动加的球体");
+    newer.click("切换到方案 A");
+    assert.equal(read().objects[0].color, plan.sections[0].scene!.objects[0].color);
+    newer.click("撤销上一步");
+    assert.equal(read().objects[0].color, "#1234A7");
+  } finally {
+    newer.close();
   }
 });

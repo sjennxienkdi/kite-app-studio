@@ -7,6 +7,8 @@ import weeklyCSS from "./runtime/weekly.css?raw";
 import recordsJS from "./runtime/records.js?raw";
 import recordsCSS from "./runtime/records.css?raw";
 import scene3dJS from "./runtime/scene3d.js?raw";
+import meshJS from "./runtime/mesh.js?raw";
+import meshCSS from "./runtime/mesh.css?raw";
 import scene3dCSS from "./runtime/scene3d.css?raw";
 import gamesJS from "./runtime/games.js?raw";
 import gamesCSS from "./runtime/games.css?raw";
@@ -22,6 +24,7 @@ const source = {
   focus: { js: focusJS, css: focusCSS },
   games: { js: gamesJS, css: gamesCSS },
   scene3d: { js: scene3dJS, css: scene3dCSS },
+  mesh: { js: meshJS, css: meshCSS },
   showcase: { js: showcaseJS, css: showcaseCSS },
 };
 export function compile(output: Output) {

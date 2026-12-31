@@ -398,7 +398,7 @@ export const catalog: Record<Kind, Recipe> = {
   },
   scene3d: {
     name: "立体场景工作台",
-    description: "搭建立方体、球体和圆柱体，拖动查看三维布局。",
+    description: "选择部件编辑参数，拖动环视，滚轮缩放。",
     item: "对象",
     accent: "#3b6eea",
     look: "dark",

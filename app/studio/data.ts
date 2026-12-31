@@ -45,6 +45,92 @@ export function readGroups(snapshot: StorageState, output: Output): DataGroup[] 
     } catch {
       /* Plain strings are valid localStorage entries. */
     }
+    // Keep related joint and part references together. A single row cannot be
+    // safely removed without also updating the picker and stored poses.
+    if (key.startsWith("kite:scene3d:") && record(value) && Array.isArray(value.objects)) {
+      const group = (sub: string, label: string, rows: unknown[], fields: FieldMap = {}) =>
+        groups.push({
+          key,
+          sub,
+          label,
+          protected: true,
+          id: JSON.stringify([key, sub]),
+          rows,
+          fields,
+          array: true,
+        });
+      group("objects", "模型部件", value.objects, {
+        type: "形状",
+        color: "颜色",
+        finish: "材质",
+        position: "位置",
+        rotation: "旋转角度",
+        size: "尺寸",
+        repeat: "阵列",
+        ratio: "比例",
+      });
+      if (Array.isArray(value.joints) && value.joints.length)
+        group("joints", "可调关节", value.joints, {
+          pivot: "支点",
+          axis: "轴",
+          min: "最小角度",
+          max: "最大角度",
+          parts: "联动部件",
+        });
+      if (record(value.bookmarks)) {
+        const entries = Object.entries(value.bookmarks).filter(
+          ([k, v]) => ["A", "B"].includes(k) && record(v),
+        );
+        if (entries.length)
+          group(
+            "bookmarks",
+            "保存的方案",
+            entries.map(([name, settings]) => ({
+              name: "方案 " + name,
+              ...(settings as Record<string, unknown>),
+            })),
+            {
+              objects: "部件",
+              joints: "关节",
+              angles: "角度",
+              camera: "视角",
+              brightness: "亮度",
+              light: "灯光",
+              grid: "网格",
+              wire: "线框",
+              auto: "自动旋转",
+            },
+          );
+      }
+      if (record(value.camera))
+        group(
+          "camera",
+          "当前视角与灯光",
+          [
+            {
+              ...value.camera,
+              brightness: value.brightness,
+              angles: value.angles,
+              light: value.light,
+              wire: value.wire,
+              grid: value.grid,
+              auto: value.auto,
+            },
+          ],
+          {
+            yaw: "水平角",
+            pitch: "俯仰角",
+            zoom: "缩放",
+            brightness: "亮度",
+            angles: "关节角度",
+            light: "灯光",
+            grid: "网格",
+            wire: "线框",
+            auto: "自动旋转",
+          },
+        );
+      continue;
+    }
     const section =
       output.type === "app"
         ? output.plan.sections.find((s) => "kite:records:" + s.id === key)

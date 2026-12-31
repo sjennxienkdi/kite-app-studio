@@ -38,6 +38,7 @@ import {
   SquareArrowOutUpRight,
   Terminal,
   X,
+  Box,
 } from "lucide-react";
 import { Composer, modelName, type Prefs, type BuildInput } from "../ui/Composer";
 import { IconButton, Logo, Modal, Spinner, type Notify } from "../ui/common";
@@ -80,6 +81,9 @@ import { createRevision, type Progress } from "./agent";
 import { Appearance } from "./Appearance";
 import { AgentTimeline, BuildProgress, Duration, stepNames } from "./Progress";
 import { formatTime, type ProjectChange } from "../home/Projects";
+import { reviewMarker } from "../../lib/agent/review";
+import { CodeReviewDialog } from "./CodeReviewDialog";
+import { SceneCheckpoint } from "./SceneCheckpoint";
 const CodePane = lazy(() => import("./CodePane"));
 const ElementEditor = lazy(() => import("./ElementEditor").then((m) => ({ default: m.ElementEditor })));
 const HistoryPanel = lazy(() => import("./HistoryPanel"));
@@ -115,6 +119,17 @@ function suggestions(revision?: Revision) {
   const { plan } = out,
     primary = plan.sections[0];
   const visual = plan.look === "dark" ? "换成浅色模式" : "换成深色模式";
+  if (primary.kind === "scene3d") {
+    const parts = primary.scene?.objects ?? [];
+    const featured = parts.find((p) => ["space", "shade", "nose"].includes(p.id)) ?? parts[0];
+    const key = featured?.name ?? "球体";
+    const color = featured?.color.toLowerCase() === "#2862e4" ? "橙色" : "蓝色";
+    return [
+      "把" + key + "换成" + color,
+      "把" + key + "改成" + (featured?.finish === "metal" ? "哑光" : "金属") + "材质",
+      visual,
+    ];
+  }
   if (primary.kind === "focus")
     return [
       primary.options.minutes === 45 ? "专注改为 25 分钟" : "专注改为 45 分钟",
@@ -213,7 +228,9 @@ export default function Studio({
   const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([]);
   const runtime = consoleEntries.at(-1)?.message ?? "";
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const [panel, setPanel] = useState<"history" | "name" | "design" | "elements" | null>(null);
+  const [panel, setPanel] = useState<
+    "history" | "name" | "design" | "elements" | "inspect" | "capture" | null
+  >(null);
   const [visualDirty, setVisualDirty] = useState(false);
   const [name, setName] = useState("");
   const [dirty, setDirty] = useState<string | null>(null);
@@ -467,7 +484,10 @@ export default function Studio({
   }
   const queueMode = !!run || (!failure && queue.items.length > 0);
   function enqueue(input: BuildInput) {
-    if (input.model === "local" && /请修复 v\d+ 预览中的运行错误/.test(input.prompt)) {
+    if (
+      input.model === "local" &&
+      (input.prompt.includes(reviewMarker) || /请修复 v\d+ 预览中的运行错误/.test(input.prompt))
+    ) {
       return failInfo("端侧模式不能自动修复代码。请选智能模式，或在代码页手动修改。");
     }
     const request = selectedContext
@@ -1403,11 +1423,7 @@ export default function Studio({
                   }}
                   onSave={saveSource}
                   saving={saving}
-                  onAsk={() =>
-                    addFeedback(
-                      "请检查当前应用源码，先指出最可能影响真实交互、数据持久化或手机布局的问题，再给出可验证的修复建议。不要直接修改，等我确认后再处理。",
-                    )
-                  }
+                  onAsk={locked ? undefined : () => setPanel("inspect")}
                   onCopy={async () => {
                     try {
                       await navigator.clipboard.writeText(await inlineArt(html));
@@ -1423,6 +1439,18 @@ export default function Studio({
           </div>
           <div className="mobile-action">
             {consoleButton}
+            {current?.output.type === "app" &&
+              current.output.plan.sections[0].kind === "scene3d" &&
+              !run && (
+                <button
+                  aria-label="保存当前造型为版本"
+                  title="保存当前造型为版本"
+                  disabled={locked || !readyRevision}
+                  onClick={() => setPanel("capture")}
+                >
+                  <Box size={15} /> 保存造型
+                </button>
+              )}
             {current && !run && (
               <button
                 aria-label="点选编辑"
@@ -1561,6 +1589,35 @@ export default function Studio({
             apply={saveElements}
           />
         </Suspense>
+      )}
+      {panel === "capture" &&
+        current?.output.type === "app" &&
+        current.output.plan.sections[0].kind === "scene3d" && (
+          <SceneCheckpoint
+            plan={current.output.plan}
+            id={id}
+            onClose={() => setPanel(null)}
+            onSave={async (next) => {
+              await commit(project!.name, {
+                id: crypto.randomUUID(),
+                created: Date.now(),
+                engine: "design",
+                request: "保存当前三维造型",
+                summary: "已将预览中的部件、姿态和视角保存为新版本。",
+                output: { type: "app", plan: next },
+              });
+            }}
+          />
+        )}
+      {panel === "inspect" && current && (
+        <CodeReviewDialog
+          key={current.id}
+          version={versions.length}
+          html={html}
+          prefs={prefs}
+          onClose={() => setPanel(null)}
+          onDraft={addFeedback}
+        />
       )}
       {panel === "design" && current?.output.type === "app" && (
         <Appearance

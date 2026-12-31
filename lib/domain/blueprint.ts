@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ApprovedBrief } from "./brief";
 import { visualRuleSchema } from "./visual";
+import { sceneSchema } from "./scene";
 
 export const kinds = [
   "tasks",
@@ -69,6 +70,7 @@ export const sectionSchema = z
   .object({
     id: identifier,
     kind: z.enum(kinds),
+    scene: sceneSchema.optional(),
     title: short,
     subtitle: z.string().max(200),
     item: short,

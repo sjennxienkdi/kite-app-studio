@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { api } from "./api";
 import { Home } from "./home/Home";
 import { Projects, type ProjectChange } from "./home/Projects";
-import type { Sample } from "./home/samples";
+import { sampleFromHash, type Sample } from "./home/samples";
 import { Help, Toast, Spinner, type Notice, type Notify } from "./ui/common";
 import type { BuildInput, Prefs } from "./ui/Composer";
 import type { StyleChoice } from "../lib/domain/blueprint";
@@ -18,7 +18,9 @@ function navigate(hash: string) {
 
 export default function App() {
   const [hash, setHash] = useState(() => location.hash);
-  const [dialog, setDialog] = useState<"projects" | "help" | Sample | null>(null);
+  const [dialog, setDialog] = useState<"projects" | "help" | Sample | null>(() =>
+    sampleFromHash(location.hash),
+  );
   const [notice, setNotice] = useState<Notice | null>(null);
   const notify = useCallback<Notify>((message, options) => setNotice({ message, ...options }), []);
   const clear = useCallback(() => setNotice(null), []);
@@ -72,7 +74,18 @@ export default function App() {
     style,
     setStyle,
   };
-  const close = () => setDialog(null);
+  const close = () => {
+    if (sampleFromHash(location.hash)) {
+      history.replaceState(history.state, "", "#/");
+      setHash("#/");
+    }
+    setDialog(null);
+  };
+  function chooseScene(sample: Sample & { key: string }) {
+    history.replaceState(history.state, "", "#/sample/scene3d/" + sample.key);
+    setHash(location.hash);
+    setDialog(sample);
+  }
   useEffect(() => {
     const changed = (event: HashChangeEvent) => {
       if (leaveGuard.current && !leaveGuard.current()) {
@@ -80,7 +93,7 @@ export default function App() {
         return;
       }
       setHash(location.hash);
-      setDialog(null);
+      setDialog(sampleFromHash(location.hash));
       window.scrollTo({ top: 0, behavior: "instant" });
     };
     window.addEventListener("hashchange", changed);
@@ -196,6 +209,7 @@ export default function App() {
         >
           <SampleDialog
             sample={dialog}
+            onScene={chooseScene}
             onClose={close}
             onOpen={(id) => {
               chooseModel(id, model || models[0] || "local");

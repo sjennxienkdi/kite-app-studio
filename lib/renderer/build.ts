@@ -1,7 +1,16 @@
 import { blueprintSchema, type Art, type Blueprint, type Kind } from "../domain/blueprint";
 import { rulesCSS } from "../domain/visual";
 
-export const modules = ["base", "records", "weekly", "showcase", "focus", "games", "scene3d"] as const;
+export const modules = [
+  "base",
+  "records",
+  "weekly",
+  "showcase",
+  "focus",
+  "games",
+  "mesh",
+  "scene3d",
+] as const;
 export type ModuleName = (typeof modules)[number];
 export type ModuleSource = Record<ModuleName, { js: string; css: string }>;
 export function runtimeFor(kind: Kind): ModuleName {
@@ -26,6 +35,7 @@ export function buildHTML(input: Blueprint, source: ModuleSource): string {
   const assets = new Set<Art>();
   for (const s of plan.sections) {
     const group = runtimeFor(s.kind);
+    if (group === "scene3d") use.add("mesh");
     use.add(group);
     if (group === "records" && s.options.weekly) use.add("weekly");
     if (["showcase", "focus"].includes(group)) assets.add(s.options.art);

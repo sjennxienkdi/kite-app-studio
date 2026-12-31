@@ -255,6 +255,11 @@ export default function DataPanel({
                   </button>
                 )}
               </div>
+              {group.key.startsWith("kite:scene3d:") && group.protected && (
+                <p className="data-scene-note">
+                  部件与关节有关联，请在三维预览中调整或删除。用「导出 JSON」保存可重新载入的场景。
+                </p>
+              )}
               <div className="data-rows" key={group.id + ":" + filter + ":" + snapshot.version}>
                 {rows.slice(0, limit).map((row, i) => (
                   <details key={i}>
@@ -276,7 +281,7 @@ export default function DataPanel({
                           </div>
                         ))}
                     </dl>
-                    {group.array && (
+                    {group.array && !group.protected && (
                       <button
                         className="data-row-delete"
                         disabled={blocked}

@@ -8,6 +8,8 @@ import {
   type StyleChoice,
 } from "../domain/blueprint";
 import { catalog, field, makeSection } from "./catalog";
+import { editOfflineScene } from "./localScene";
+import { scenePreset, wantsScene } from "./scene";
 import { extractTitle, stylePlan } from "./style";
 import { companions, mentions, omitPageNames, rankIntents, route, teamWorkflow } from "./router";
 import {
@@ -264,6 +266,10 @@ function sampleData(s: Section, text: string) {
 
 function customized(kind: Kind, text: string, id: string = kind) {
   const s = makeSection(kind, id);
+  if (kind === "scene3d") {
+    scenePreset(s, text);
+    return s;
+  }
   personalize(s, text);
   customizeFields(s, text, false);
   setFeatures(s, text);
@@ -300,7 +306,15 @@ export function planApp({ prompt, style, scores, previous, sheet }: PlanInput): 
     request.split(/[，,。；;]?\s*(?:字段|表头|列名|每条记录|自定义字段|columns?:|fields?:)/i)[0] ||
     request;
   const forceGeneric = !!sheet || /疫苗|接种|电影清单|观影|电影列表|片单/.test(baseText);
-  const intent = forceGeneric ? "generic" : route(baseText, scores);
+  const predicted = route(baseText, scores);
+  const intent = forceGeneric
+    ? "generic"
+    : wantsScene(request)
+      ? "scene3d"
+      : predicted === "scene3d" &&
+          /游戏|跑酷|赛车|(?:不要|不需要)\s*(?:3d|三维)|打印报价|数据可视化|柱状图/i.test(request)
+        ? "generic"
+        : predicted;
   const replacement = baseText.match(/(?:替换成|改成一个|换成一个)([^，。；;\n]+)/)?.[1];
   const reset =
     !previous ||
@@ -330,7 +344,7 @@ export function planApp({ prompt, style, scores, previous, sheet }: PlanInput): 
       notes.push("表格已写入初始数据，导出 HTML 时会包含这些内容。");
     }
     const extra =
-      sheet || intent === "generic"
+      sheet || intent === "generic" || intent === "scene3d"
         ? []
         : companions(
             baseText.replace(/(?:包含|包括|例如|初始|比如|选项)[^，。；\n]*、[^，。；\n]*/g, ""),
@@ -393,10 +407,12 @@ export function planApp({ prompt, style, scores, previous, sheet }: PlanInput): 
     );
     if (subtitle) target.subtitle = subtitle[1];
   }
-  stylePlan(plan, prompt, style);
+  const sceneEdit =
+    plan.sections[0].kind === "scene3d" ? editOfflineScene(plan.sections[0], prompt, reset) : undefined;
+  stylePlan(plan, sceneEdit?.controls ?? prompt, style);
   const result = blueprintSchema.parse(plan);
   const primary = result.sections[0];
-  const actions: string[] = [];
+  const actions: string[] = sceneEdit?.changes ?? [];
   if (previous && !reset) {
     if (plan.accent !== previous.accent) actions.push("更新主题色");
     if (plan.look !== previous.look) actions.push("切换视觉风格");
@@ -433,6 +449,10 @@ export function planApp({ prompt, style, scores, previous, sheet }: PlanInput): 
       if (!plan.sections.some((s) => s.id === old.id)) actions.push("移除「" + old.title + "」页面");
     }
     if (JSON.stringify(result) === JSON.stringify(blueprintSchema.parse(previous))) {
+      if (sceneEdit)
+        throw Error(
+          "这次没有识别到模型变化。试试指定部件改颜色或材质、添加几何体，复杂造型请用智能模式。",
+        );
       throw new Error(
         "这次没有识别出可执行的修改。试试「改成深色模式」「加一个番茄钟页面」，或切到大模型继续。",
       );

@@ -7,7 +7,7 @@ import { rankIntents, route } from "../lib/agent/router";
 import { readSheet } from "../lib/agent/import";
 import { extractTitle } from "../lib/agent/style";
 import { applyPatch, checkHTML, parseDocument } from "../lib/agent/code";
-import { blueprintSchema, type Blueprint, type Scores } from "../lib/domain/blueprint";
+import { kinds, blueprintSchema, type Blueprint, type Scores } from "../lib/domain/blueprint";
 import { ideas, samplePlan, samples } from "../app/home/samples";
 import { makeSection } from "../lib/agent/catalog";
 
@@ -28,11 +28,19 @@ test("the device encoder uses its checked-in weights and a matching intent index
   const vectors = new Float32Array(binary("intents.f32")),
     labels = JSON.parse(read("intents.json").toString());
   assert.equal(labels.length * 512, vectors.length);
-  assert.equal(new Set(labels).size, 24);
+  const corpus = JSON.parse(
+    readFileSync(new URL("../lib/agent/intents.json", import.meta.url), "utf8"),
+  ) as Record<string, string[]>;
+  assert.deepEqual(new Set(labels), new Set(kinds));
+  assert.deepEqual(
+    labels,
+    Object.entries(corpus).flatMap(([k, examples]) => examples.map(() => k)),
+  );
   for (const [prompt, expected] of [
     ["番茄时钟，专心学习", "focus"],
     ["记录每天花了多少钱", "ledger"],
     ["管理所有客户的联系方式", "contacts"],
+    ["用三维几何搭一盏可以调节角度的桌灯", "scene3d"],
   ]) {
     const v = encode(prompt);
     assert.equal(v.length, 512);
@@ -53,7 +61,7 @@ test("gallery projects and all homepage shortcuts point to the correct product",
     "tasks",
     "ledger",
     "focus",
-    "gallery",
+    "scene3d",
     "habit",
     "kanban",
     "reading",
@@ -62,6 +70,10 @@ test("gallery projects and all homepage shortcuts point to the correct product",
     "journal",
     "picker",
     "drawing",
+    "gallery",
+    "scene3d",
+    "scene3d",
+    "kanban",
   ];
   ideas.flat().forEach(({ text }, i) => assert.equal(first(text).kind, expected[i], text));
 });

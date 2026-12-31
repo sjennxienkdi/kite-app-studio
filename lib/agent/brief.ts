@@ -73,7 +73,12 @@ const pageIdeas: Partial<Record<Section["kind"], string[]>> = {
   calculator: ["支持加减乘除和百分比", "保留计算记录并可清空"],
   memory: ["点击卡片翻面配对", "记录步数和用时", "可重新开始"],
   drawing: ["自由画笔、颜色和粗细调节", "撤销、橡皮擦和清空", "保存为图片"],
-  scene3d: ["添加立方体、球体或圆柱体对象", "拖动场景查看不同角度", "编辑对象颜色和位置并导出场景 JSON"],
+  scene3d: [
+    "点选构件调整位置、尺寸和材质",
+    "拖动查看不同角度，切换线框和自动旋转",
+    "保存两个造型方案，刷新后可以切换",
+    "按当前姿态导出 OBJ、STL 或可恢复的 JSON",
+  ],
   picker: ["添加或移除候选项", "随机抽选并查看历史"],
   habit: ["设定目标并按日期打卡", "查看连续天数和本周完成情况"],
   ledger: ["记录收入和支出", "设置月度预算并查看结余"],
@@ -98,6 +103,9 @@ export function outlineFromPlan(plan: Blueprint, request = ""): Brief {
       : [s.subtitle]);
   const features = [...tasks];
   const questions: Brief["questions"] = [];
+  if (s.scene?.joints.length)
+    features.unshift("调节" + s.scene.joints.map((j) => j.name).join("、") + "，检查相关部件是否联动");
+  if (s.scene?.objects.some((p) => p.repeat)) features.unshift("修改阵列数量与间距，按组替换同色部件");
   if (s.options.weekly) features.push("查看本周新增与完成的任务，按负责人汇总并导出周报文本");
   if (s.kind === "kanban") {
     if (s.options.filter) features.push("按负责人和状态筛选任务，查看各状态的任务数");

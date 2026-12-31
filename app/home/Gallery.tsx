@@ -40,15 +40,13 @@ function Thumbnail({ kind }: { kind: Kind }) {
     return (
       <div className="shot scene3d-shot">
         <div className="shot-nav">
-          <b>形构 · 3D</b>
-          <span>场景工作台</span>
+          <b>栖键 · 3D</b>
+          <span>61 KEYS</span>
         </div>
-        <div className="scene3d-mini-stage">
-          <i className="mini-cube" />
-          <i className="mini-sphere" />
-          <i className="mini-cylinder" />
+        <img src="/art/keyset.png" width="900" height="570" alt="" decoding="async" />
+        <div className="scene3d-mini-caption">
+          <i /> 自由旋转 · 配色定制
         </div>
-        <div className="scene3d-mini-caption">参数化建模 · OBJ 导出</div>
       </div>
     );
   if (kind === "gallery")

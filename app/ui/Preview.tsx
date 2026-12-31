@@ -40,6 +40,8 @@ interface Props {
 }
 export type SaveStatus = "saving" | "saved" | "error" | "outdated";
 const allowedFiles: Record<string, string> = {
+  obj: "model/obj",
+  stl: "model/stl",
   csv: "text/csv",
   tsv: "text/tab-separated-values",
   txt: "text/plain",
@@ -233,7 +235,7 @@ export function Preview({
               .slice(0, 80) || "导出";
           lastDownload = performance.now();
           exportFile(file, stem + "." + ext, allowedFiles[ext]);
-        } else handlers.current.onToast?.("请点击导出按钮下载小于 8 MB 的表格、文本或图片。");
+        } else handlers.current.onToast?.("请点击导出按钮下载小于 8 MB 的表格、文本、图片或模型文件。");
         return;
       }
       if (!projectId || conflict) return;

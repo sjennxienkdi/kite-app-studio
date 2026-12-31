@@ -1,4 +1,5 @@
 import type { Blueprint, Kind } from "../../lib/domain/blueprint";
+import { scenePreset } from "../../lib/agent/scene";
 import { catalog, makeSection } from "../../lib/agent/catalog";
 
 export interface Sample {
@@ -9,6 +10,39 @@ export interface Sample {
   description: string;
 }
 
+export const sceneSamples = [
+  {
+    key: "keyboard",
+    label: "机械键盘",
+    name: "栖键 · 3D 机械键盘",
+    description: "定制 61 键配色、倾角与灯光，保存两套方案",
+    prompt:
+      "做一个可交互的 3D 机械键盘定制器，61 个键帽按组排列，能调倾角、灯光和配色，保存两套方案，导出 OBJ 和 STL。",
+  },
+  {
+    key: "lamp",
+    label: "关节桌灯",
+    name: "拾光 · 关节桌灯",
+    description: "调节灯臂、灯罩俯仰与配色",
+    prompt:
+      "做一个可以调整灯臂和灯罩俯仰的 3D 关节桌灯，搭配颜色和材质，开关灯光，支持保存两套方案和导出模型。",
+  },
+  {
+    key: "rocket",
+    label: "星际火箭",
+    name: "星港 · 火箭模型",
+    description: "点选舷窗、尾翼和整流罩，尝试不同材质",
+    prompt: "搭一个有舷窗、尾翼和喷口的三维火箭模型，支持旋转和线框模式，可以编辑部件造型。",
+  },
+  {
+    key: "basic",
+    label: "自由搭建",
+    name: "形构 · 3D 建模工作台",
+    description: "添加几何体、设置直线阵列、导出三维网格",
+    prompt:
+      "做一个参数化 3D 建模工作台，支持立方体、球体和圆柱体，拖动旋转场景，修改颜色和位置，保存场景并导出 OBJ。",
+  },
+].map((item) => ({ ...item, kind: "scene3d" as const, category: "效率工具" as const }));
 export const samples: Sample[] = [
   {
     kind: "gallery",
@@ -25,6 +59,7 @@ export const samples: Sample[] = [
     prompt:
       "做一个简洁的紫色个人记账应用，显示余额、收入、支出和统计图，支持月度预算、按分类筛选和导出 CSV。",
   },
+  sceneSamples[0],
   {
     kind: "focus",
     name: "暮色 · 番茄时钟",
@@ -68,15 +103,15 @@ export const samples: Sample[] = [
     description: "画笔、橡皮擦、撤销和保存图片",
     prompt: "做一个简约的画板，能调整线条颜色和粗细、撤销、多次绘制、用橡皮擦清除和导出图片。",
   },
-  {
-    kind: "scene3d",
-    name: "形构 · 3D 建模工作台",
-    category: "效率工具",
-    description: "程序化搭建几何体，调整参数并导出 OBJ",
-    prompt:
-      "做一个参数化 3D 建模工作台，支持添加立方体、球体和圆柱体，拖动旋转场景，修改颜色和位置，保存场景并导出 OBJ。",
-  },
 ];
+const example = (kind: Kind) => samples.find((sample) => sample.kind === kind)!.prompt;
+export function sampleFromHash(hash: string) {
+  const route = hash.match(/^#\/sample\/([a-z0-9]+)(?:\/([a-z]+))?$/);
+  if (!route) return null;
+  if (route[1] === "scene3d")
+    return sceneSamples.find((item) => item.key === (route[2] ?? "keyboard")) ?? null;
+  return route[2] ? null : (samples.find((s) => s.kind === route[1]) ?? null);
+}
 export const ideas: { icon: string; label: string; text: string }[][] = [
   [
     {
@@ -84,26 +119,22 @@ export const ideas: { icon: string; label: string; text: string }[][] = [
       label: "待办清单",
       text: "做一个极简待办清单，支持添加、编辑、勾选和删除任务，按优先级和截止日期筛选，显示完成进度。",
     },
-    { icon: "wallet", label: "个人记账", text: samples[1].prompt },
-    { icon: "focus", label: "番茄时钟", text: samples[2].prompt },
-    {
-      icon: "gallery",
-      label: "个人作品集",
-      text: "做一个独立设计师的个人作品集，包含个人简介、可按类别筛选的作品列表、作品详情和联系方式。",
-    },
+    { icon: "wallet", label: "个人记账", text: example("ledger") },
+    { icon: "focus", label: "番茄时钟", text: example("focus") },
+    { icon: "cube", label: "3D 建模", text: example("scene3d") },
   ],
   [
-    { icon: "habit", label: "习惯打卡", text: samples[5].prompt },
-    { icon: "kanban", label: "项目看板", text: samples[4].prompt },
+    { icon: "habit", label: "习惯打卡", text: example("habit") },
+    { icon: "kanban", label: "项目看板", text: example("kanban") },
     {
       icon: "book",
       label: "阅读书架",
       text: "设计一个个人阅读书架，能添加书名和作者、标记阅读状态、给书评星和写读书笔记。",
     },
-    { icon: "memory", label: "记忆翻牌", text: samples[6].prompt },
+    { icon: "memory", label: "记忆翻牌", text: example("memory") },
   ],
   [
-    { icon: "shop", label: "烘焙小店", text: samples[3].prompt },
+    { icon: "shop", label: "烘焙小店", text: example("shop") },
     {
       icon: "note",
       label: "心情日记",
@@ -114,17 +145,32 @@ export const ideas: { icon: string; label: string; text: string }[][] = [
       label: "幸运转盘",
       text: "做一个解决今天吃什么的随机转盘，可以自己添加、删除选项，还要保留抽选历史。",
     },
-    { icon: "brush", label: "自由画板", text: samples[7].prompt },
+    { icon: "brush", label: "自由画板", text: example("drawing") },
+  ],
+  [
+    {
+      icon: "gallery",
+      label: "个人作品集",
+      text: "做一个独立设计师的个人作品集，包含个人简介、可按类别筛选的作品列表、作品详情和联系方式。",
+    },
+    { icon: "cube", label: "关节桌灯", text: sceneSamples[1].prompt },
+    { icon: "cube", label: "火箭模型", text: sceneSamples[2].prompt },
+    {
+      icon: "tasks",
+      label: "团队周报",
+      text: "做一个团队周报与任务看板，能设置负责人和优先级、切换状态，自动汇总本周任务。",
+    },
   ],
 ];
 export function samplePlan(sample: Sample): Blueprint {
   const { kind } = sample;
   const recipe = catalog[kind];
   const section = makeSection(kind);
+  if (kind === "scene3d") scenePreset(section, sample.prompt);
   if (kind === "ledger") section.options.export = true;
   return {
     schema: 1,
-    name: recipe.name,
+    name: kind === "scene3d" ? section.title : recipe.name,
     look: recipe.look ?? "clean",
     accent: recipe.accent,
     sections: [section],
