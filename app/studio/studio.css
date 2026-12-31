@@ -571,7 +571,7 @@
   line-height: 17px;
   border-radius: 12px;
 }
-@media (max-width: 1210px) {
+@media (max-width: 1360px) {
   .work-controls .console-action span {
     display: none;
   }

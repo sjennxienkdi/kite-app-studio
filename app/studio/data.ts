@@ -78,6 +78,7 @@ export function readGroups(snapshot: StorageState, output: Output): DataGroup[] 
           parts: "联动部件",
         });
       if (record(value.bookmarks)) {
+        const bookmarkLabels = record(value.bookmarkNames) ? value.bookmarkNames : {};
         const entries = Object.entries(value.bookmarks).filter(
           ([k, v]) => ["A", "B"].includes(k) && record(v),
         );
@@ -86,7 +87,7 @@ export function readGroups(snapshot: StorageState, output: Output): DataGroup[] 
             "bookmarks",
             "保存的方案",
             entries.map(([name, settings]) => ({
-              name: "方案 " + name,
+              name: typeof bookmarkLabels[name] === "string" ? bookmarkLabels[name] : "方案 " + name,
               ...(settings as Record<string, unknown>),
             })),
             {

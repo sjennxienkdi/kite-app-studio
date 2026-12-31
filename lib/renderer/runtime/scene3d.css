@@ -254,12 +254,22 @@
 .scene-slots > button {
   min-width: 105px;
 }
+.scene-slots {
+  flex-wrap: wrap;
+  min-width: 0;
+}
 .scene-slot {
   gap: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 .scene-slot button:first-child {
   border-radius: 9px 0 0 9px;
   min-width: 76px;
+  max-width: min(220px, 42vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .scene-slot button:last-child {
   border-radius: 0 9px 9px 0;
