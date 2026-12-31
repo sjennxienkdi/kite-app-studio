@@ -674,8 +674,16 @@ kbd {
   width: min(1250px, 93vw);
   border: 0;
 }
+.sample-dialog::backdrop {
+  background: #26364d;
+}
 .sample-dialog .modal-inner {
+  background: #fff;
+  isolation: isolate;
   height: 88dvh;
+}
+.sample-screen .preview-boundary iframe {
+  background: white;
 }
 .sample-head {
   display: flex;

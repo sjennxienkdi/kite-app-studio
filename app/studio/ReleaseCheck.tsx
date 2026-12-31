@@ -55,6 +55,9 @@ export function ReleaseCheck({
   number,
   imported,
   runtime,
+  consoleCount,
+  ready,
+  openConsole,
   status,
   notify,
   onClose,
@@ -68,6 +71,9 @@ export function ReleaseCheck({
   number: number;
   imported: number;
   runtime: string;
+  consoleCount: number;
+  ready: boolean;
+  openConsole: () => void;
   status: SaveStatus;
   notify: Notify;
   onClose: () => void;
@@ -104,7 +110,12 @@ export function ReleaseCheck({
       r.level === "pass" ? [] : [screens[i].name + " " + screens[i].width + " px · " + r.detail],
     ) ?? [];
   const blocked =
-    !!error || !!runtime || report?.screens.some((r) => r.level === "error") || status !== "saved";
+    !!error ||
+    !ready ||
+    !!runtime ||
+    consoleCount > 0 ||
+    report?.screens.some((r) => r.level === "error") ||
+    status !== "saved";
   const caution = warnings.length > 0 || problems.length > 0 || imported > 0;
   async function copy() {
     try {
@@ -202,12 +213,25 @@ export function ReleaseCheck({
             })}
           </div>
         )}
-        <p className="check-scope">仅检查初始页面、脚本启动和页面宽度。请在预览中亲自试用主要操作。</p>
-        {runtime && (
-          <div className="release-alert" role="alert">
-            预览出现运行错误，请先修复或重新加载。
-          </div>
-        )}
+        <button className={"release-runtime" + (consoleCount ? " failed" : "")} onClick={openConsole}>
+          {consoleCount ? (
+            <CircleAlert size={16} />
+          ) : ready ? (
+            <CircleCheck size={16} />
+          ) : (
+            <Spinner size={16} />
+          )}
+          <span>
+            当前预览 ·{" "}
+            {consoleCount
+              ? consoleCount + " 条运行错误，请先修复或重载"
+              : ready
+                ? "未发现运行错误"
+                : "等待启动"}
+          </span>
+          <b>打开 Console ↗</b>
+        </button>
+        <p className="check-scope">检查脚本启动、首屏宽度和本次预览的错误日志。请亲自试用关键操作。</p>
         {storage && (
           <div className="release-alert" role="alert">
             {storage}
@@ -264,7 +288,7 @@ export function ReleaseCheck({
         <button className="plain" onClick={() => preview(false)}>
           返回预览
         </button>
-        {(error || runtime || problems.length > 0 || warnings.length > 0) && (
+        {(error || runtime || consoleCount > 0 || problems.length > 0 || warnings.length > 0) && (
           <button className="secondary" onClick={source}>
             查看代码
           </button>

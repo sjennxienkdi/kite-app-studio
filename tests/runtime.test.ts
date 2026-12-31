@@ -25,7 +25,7 @@ const code = (plan: Blueprint) => buildHTML(plan, files);
 
 // Only run our checked-in module code here. Never execute model or uploaded
 // code in the test process. Generated code is probed in an isolated iframe.
-function mount(plan: Blueprint, seed: Record<string, string> = {}) {
+function mount(plan: Blueprint, seed: Record<string, string> = {}, localDate?: string) {
   const jsErrors: string[] = [];
   const console = new VirtualConsole();
   console.on("jsdomError", (e) => jsErrors.push(String(e)));
@@ -36,6 +36,14 @@ function mount(plan: Blueprint, seed: Record<string, string> = {}) {
     runScripts: "dangerously",
     virtualConsole: console,
     beforeParse(window) {
+      if (localDate) {
+        const NativeDate = window.Date;
+        window.Date = class extends NativeDate {
+          constructor(value?: string | number) {
+            super(value ?? localDate!);
+          }
+        } as DateConstructor;
+      }
       for (const [key, value] of Object.entries(seed)) window.localStorage.setItem(key, value);
       window.HTMLDialogElement.prototype.showModal = function () {
         this.open = true;
@@ -321,5 +329,71 @@ test("a spoken budget change takes precedence over the manual budget from anothe
     } finally {
       f.close();
     }
+  }
+});
+
+test("weekly board includes real additions and completions across a year boundary, independent of filters", () => {
+  const plan = planApp({
+    prompt: "团队周报与任务追踪，按关键词和状态筛选，并统计各状态数量",
+    style: "auto",
+    scores: {},
+  }).plan;
+  const key = "kite:records:kanban";
+  const legacy = [{ id: "old", title: "已归档事项", owner: "安", stage: "已完成", date: "2026-12-31" }];
+  const a = mount(plan, { [key]: JSON.stringify(legacy) }, "2026-12-31T18:00:00");
+  let rows = "";
+  try {
+    for (const [title, owner] of [
+      ["确认报价", "蓝"],
+      ["核对库存", "禾"],
+    ]) {
+      a.click("添加任务");
+      a.change("任务名称", title);
+      a.change("负责人", owner);
+      a.click("确认添加");
+    }
+    a.change("移动确认报价", "已完成");
+    a.change("移动核对库存", "进行中");
+    a.change("状态筛选", "进行中");
+    assert.equal(a.document.querySelectorAll(".column").length, 1);
+    assert.doesNotMatch(a.document.querySelector(".board")!.textContent!, /确认报价/);
+    a.click("本周周报");
+    const pane = a.document.querySelector(".weekly-report")!;
+    assert.match(pane.textContent!, /2026-12-28 至 2027-01-03/);
+    assert.match(pane.textContent!, /本周新增2本周完成1进行中1待开始0/);
+    assert.match(pane.textContent!, /确认报价/);
+    assert.match(pane.textContent!, /蓝本周完成 1 · 未完成 0/);
+    assert.doesNotMatch(pane.textContent!, /已归档事项/);
+    a.click("任务看板");
+    a.click("重置筛选");
+    a.change("负责人筛选", "禾");
+    assert.equal(a.document.querySelectorAll(".board .item-card").length, 1);
+    rows = a.localStorage.getItem(key)!;
+  } finally {
+    a.close();
+  }
+  const b = mount(plan, { [key]: rows }, "2027-01-03T12:00:00");
+  try {
+    b.click("本周周报");
+    assert.match(b.document.querySelector(".weekly-report")!.textContent!, /本周新增2本周完成1/);
+    b.click("任务看板");
+    b.change("移动确认报价", "待开始");
+    b.click("本周周报");
+    assert.match(
+      b.document.querySelector(".weekly-report")!.textContent!,
+      /本周新增2本周完成0进行中1待开始1/,
+    );
+  } finally {
+    b.close();
+  }
+  const c = mount(plan, { [key]: rows }, "2027-01-04T00:01:00");
+  try {
+    c.click("本周周报");
+    assert.match(
+      c.document.querySelector(".weekly-report")!.textContent!,
+      /本周新增0本周完成0进行中1待开始0/,
+    );
+  } finally {
+    c.close();
   }
 });

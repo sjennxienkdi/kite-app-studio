@@ -685,3 +685,6 @@ tr:hover td {
     font-size: 21px;
   }
 }
+.board.one-stage {
+  grid-template-columns: minmax(0, 1fr);
+}

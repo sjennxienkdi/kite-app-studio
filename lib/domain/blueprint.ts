@@ -81,6 +81,7 @@ export const sectionSchema = z
         search: z.boolean(),
         filter: z.boolean(),
         export: z.boolean(),
+        weekly: z.boolean().optional(),
         favorites: z.boolean(),
         calendar: z.boolean(),
         chart: z.boolean(),

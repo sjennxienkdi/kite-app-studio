@@ -81,9 +81,22 @@ export function Modal({
       e.preventDefault();
       close.current();
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
+        !el.querySelector('[aria-expanded="true"][aria-haspopup="menu"]')
+      ) {
+        e.preventDefault();
+        close.current();
+      }
+    };
     el.addEventListener("cancel", onCancel);
+    el.addEventListener("keydown", onKeyDown);
     return () => {
       el.removeEventListener("cancel", onCancel);
+      el.removeEventListener("keydown", onKeyDown);
       el.close();
       document.body.style.overflow = hidden;
       previous?.focus({ preventScroll: true });

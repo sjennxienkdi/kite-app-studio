@@ -637,9 +637,20 @@
 }
 .budget-row strong {
   display: block;
-  font-size: 3.3cqw;
+  font-size: 2.55cqw;
+  white-space: nowrap;
   line-height: 1.85;
   letter-spacing: -0.12cqw;
+}
+.budget-row > div {
+  min-width: 0;
+  padding: 1.8cqw;
+}
+.budget-row > div:nth-child(2) strong {
+  color: #168664;
+}
+.budget-row > div:nth-child(3) strong {
+  color: #bc433f;
 }
 .budget-panels {
   margin-top: 2.8cqw;
@@ -652,31 +663,31 @@
   font-size: 2.7cqw;
 }
 .histogram {
-  margin-top: 1.3cqw;
+  margin: 2cqw 0 4.4cqw;
   display: flex;
   gap: 1.4cqw;
   align-items: flex-end;
-  height: 18cqw;
-  background: repeating-linear-gradient(#eeedf5 0 0.27cqw, transparent 0.27cqw 6cqw);
-  overflow: hidden;
+  height: 13cqw;
+  background: repeating-linear-gradient(#eeedf5 0 0.27cqw, transparent 0.27cqw 4.4cqw);
+}
+.histogram span {
+  flex: 1;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: 100%;
 }
 .histogram i {
-  background: #8e73ef;
-  flex: 1;
-  transform: scaleY(1.97);
-  transform-origin: bottom;
-  border-radius: 0.6cqw 0.6cqw 0 0;
+  background: linear-gradient(#a991fa, #7856e0);
+  width: 64%;
+  border-radius: 0.85cqw 0.85cqw 0 0;
 }
-.histogram i:nth-child(2n) {
-  background: #c9bbff;
-}
-.donut {
-  width: 17.5cqw;
-  height: 17.5cqw;
-  border-radius: 50%;
-  margin: 1.8cqw auto 0;
-  background: conic-gradient(#7657de 0 49%, #b598ff 49% 68%, #ffbb82 68% 83%, #62c6c9 83%);
-  mask: radial-gradient(circle, transparent 39%, black 40%);
+.histogram small {
+  position: absolute;
+  top: calc(100% + 1cqw);
+  font-size: 2.2cqw;
+  color: #625f76;
 }
 .timer {
   background:

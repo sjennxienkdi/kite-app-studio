@@ -14,6 +14,7 @@ import { LIMITS } from "../../lib/domain/blueprint";
 import {
   buildBriefPrompt,
   choiceAnswers,
+  recommendedAnswers,
   confirmBrief,
   outlineFromPlan,
   readBrief,
@@ -23,6 +24,7 @@ import type { ApprovedBrief } from "../../lib/domain/brief";
 import { infer } from "../../lib/agent/semantic";
 import { planApp } from "../../lib/agent/planner";
 import { rankIntents } from "../../lib/agent/router";
+import { localGap } from "../../lib/agent/coverage";
 import { generateStream } from "../api";
 import { type BuildInput, modelName } from "../ui/Composer";
 import { Modal, IconButton, Spinner } from "../ui/common";
@@ -54,7 +56,16 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
   const remoteTarget =
     target && target !== "local" ? target : models.find((m) => m !== "auto" && m !== "local");
   const remote = !localOnly && useRemote && remoteTarget ? remoteTarget : undefined;
-  const [localMismatch, setLocalMismatch] = useState(false);
+  const [localMismatch, setLocalMismatch] = useState("");
+  const buildModel = localOnly
+    ? "local"
+    : input.model === "local" && remote && !fallback
+      ? "auto"
+      : input.model;
+  function installBrief(next: Brief) {
+    setBrief(next);
+    setAnswers(recommendedAnswers(next));
+  }
   const lastFeature = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const ctrl = new AbortController();
@@ -77,7 +88,7 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
             },
           );
           if (signal.aborted) return;
-          setBrief(readBrief(result));
+          installBrief(readBrief(result));
           setEngine(modelName(remote));
           return;
         } catch (e) {
@@ -96,16 +107,21 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
         if (signal.aborted) return;
         const top = rankIntents(prompt, scores ?? {})[0];
         const recordCue = /记录|登记|日志|评分|字段|冲煮|配方|追踪|tracker|log/i.test(prompt);
-        const specialistCue = /咖啡|冲煮|粉水比|风味评分|配方|疗程|实验记录/i.test(prompt);
-        setLocalMismatch(
-          !!top &&
-            recordCue &&
-            !top.explicit &&
-            (specialistCue || ["recipes", "shop", "gallery", "picker"].includes(top.kind)),
-        );
         const draft = planApp({ prompt, style, scores: scores ?? {}, sheet });
+        const weakMatch =
+          !top.explicit &&
+          recordCue &&
+          (["recipes", "shop", "gallery", "picker"].includes(top.kind) ||
+            (top.semantic < 0.62 &&
+              draft.plan.sections[0].kind === "generic" &&
+              draft.plan.sections[0].fields.length <= 2));
+        setLocalMismatch(
+          sheet
+            ? ""
+            : localGap(prompt) || (weakMatch ? "端侧只识别出相近的功能，请核对下面的字段与操作。" : ""),
+        );
         setEngine(scores ? "端侧草案" : "本机规则草案");
-        setBrief(outlineFromPlan(draft.plan));
+        installBrief(outlineFromPlan(draft.plan, prompt));
       } catch {
         if (!signal.aborted) setError("暂时无法整理这个需求。可以精简后重试，或返回直接生成。");
       }
@@ -118,6 +134,7 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
     };
   }, [input, remote, attempt]);
   function retry(local = false) {
+    setLocalMismatch("");
     setLocalOnly(local);
     setUseRemote(!local);
     setAttempt((v) => v + 1);
@@ -234,11 +251,13 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
             )}
             {!remote || fallback ? (
               <div className={"plan-local-note" + (localMismatch ? " is-mismatch" : "")}>
-                端侧可组合常用功能。
-                {input.model === "local" ? "复杂交互建议切换大模型。" : "按方案生成仍使用所选模型。"}
+                {localMismatch ||
+                  (buildModel === "local"
+                    ? "端侧可组合常用功能，需求与数据留在本机。"
+                    : "此为端侧草案，按方案生成仍使用所选模型。")}
                 {localMismatch && input.model === "local" && remoteTarget && (
                   <button type="button" className="plan-switch" onClick={() => retry(false)}>
-                    当前场景未匹配到合适的离线模板，改用智能生成出方案
+                    改用智能生成出方案
                   </button>
                 )}
               </div>
@@ -249,6 +268,9 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
                   <h3>{brief.title}</h3>
                   <p>{brief.goal}</p>
                 </div>
+                <p className="plan-recommendation">
+                  已勾选推荐方案，可更改或再次点击取消。确认后才会生成。
+                </p>
                 {brief.questions.map(({ label, choices: options, multiple }, i) => (
                   <fieldset key={i} className="plan-decision">
                     <legend>
@@ -466,7 +488,7 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
                     <button
                       className="secondary"
                       disabled={!!problem}
-                      onClick={() => accept(prompt, false, undefined, remote)}
+                      onClick={() => accept(prompt, false, undefined, buildModel)}
                     >
                       填入输入框
                     </button>
@@ -474,7 +496,12 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
                       className="primary"
                       disabled={!!problem}
                       onClick={() =>
-                        accept(prompt, true, confirmBrief(request, brief, answers, extra, engine), remote)
+                        accept(
+                          prompt,
+                          true,
+                          confirmBrief(request, brief, answers, extra, engine),
+                          buildModel,
+                        )
                       }
                     >
                       <Sparkles size={16} />

@@ -1,3 +1,4 @@
+import { codeSuggestions } from "./suggestions";
 import {
   lazy,
   Suspense,
@@ -35,12 +36,13 @@ import {
   RotateCcw,
   Smartphone,
   SquareArrowOutUpRight,
+  Terminal,
   X,
 } from "lucide-react";
 import { Composer, modelName, type Prefs, type BuildInput } from "../ui/Composer";
 import { IconButton, Logo, Modal, Spinner, type Notify } from "../ui/common";
 import { Preview, type SaveStatus } from "../ui/Preview";
-import { loadState } from "../state";
+import { createWriter, loadState } from "../state";
 import { api, APIError } from "../api";
 import {
   latest,
@@ -67,6 +69,8 @@ import {
   type SessionDraft,
 } from "./queue";
 import { compile, inlineArt } from "../../lib/renderer";
+import { ConsolePanel } from "./ConsolePanel";
+import { addFault, repairPrompt, type ConsoleEntry } from "../../lib/renderer/diagnostics";
 import { probe, type InterfaceAudit } from "../../lib/renderer/sandbox";
 import { PlanCard, ReviewPanel } from "./ReviewPanel";
 import { reviewItems, type ReviewItem } from "./review";
@@ -107,7 +111,7 @@ const names = {
 function suggestions(revision?: Revision) {
   if (!revision) return [];
   const out = revision.output;
-  if (out.type === "code") return ["优化手机布局", "添加深色模式", "优化页面排版"];
+  if (out.type === "code") return codeSuggestions(out.html, revision.request);
   const { plan } = out,
     primary = plan.sections[0];
   const visual = plan.look === "dark" ? "换成浅色模式" : "换成深色模式";
@@ -129,6 +133,17 @@ function suggestions(revision?: Revision) {
       plan.sections.some((s) => s.kind === "focus") ? "添加日历" : "加一个番茄钟",
       primary.options.export ? visual : "开启 CSV 导出",
     ];
+  if (primary.kind === "kanban") {
+    return [
+      !primary.options.weekly
+        ? "增加本周周报"
+        : !primary.fields.some((f) => f.label === "标签")
+          ? "添加标签字段"
+          : "添加日历视图",
+      primary.options.export ? "切换紧凑布局" : "开启 CSV 导出",
+      visual,
+    ];
+  }
   if (primary.kind === "habit") return ["加一个番茄钟", "添加日记页面", visual];
   if (primary.kind === "gallery") return ["标题改为「漫游日记」", "切换成日落背景", "添加旅行计划"];
   if (primary.view === "special") return ["添加一个笔记页", "添加番茄钟", visual];
@@ -194,7 +209,10 @@ export default function Studio({
   const [reload, setReload] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [status, setStatus] = useState<SaveStatus>("saved");
-  const [runtime, setRuntime] = useState("");
+
+  const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([]);
+  const runtime = consoleEntries.at(-1)?.message ?? "";
+  const [consoleOpen, setConsoleOpen] = useState(false);
   const [panel, setPanel] = useState<"history" | "name" | "design" | "elements" | null>(null);
   const [visualDirty, setVisualDirty] = useState(false);
   const [name, setName] = useState("");
@@ -206,6 +224,7 @@ export default function Studio({
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const log = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
   const initialTask = useRef(initial);
   const beforeSwitch = useRef<(() => Promise<void>) | null>(null);
   const storageWarning = useRef(false);
@@ -258,7 +277,8 @@ export default function Studio({
   const outdated = status === "outdated";
   const blocked = dataPending || outdated;
   const locked = dirty !== null || busy || !!writing || dataPending || outdated;
-  const guardLeave = dirty !== null || busy || dataPending || visualDirty;
+  const changed = dirty !== null && dirty.replace(/\r\n?/g, "\n") !== html.replace(/\r\n?/g, "\n");
+  const guardLeave = changed || busy || dataPending || visualDirty;
   const canFix = prefs.model !== "local" && prefs.models.length > 0;
   const showPreview = () => {
     setMobileChat(false);
@@ -280,7 +300,7 @@ export default function Studio({
   };
   const reviewAction = (mode: "save" | "mobile") => {
     if (mode === "save") {
-      setRuntime("");
+      setConsoleEntries([]);
       setReload((x) => x + 1);
       notify("正在重载预览，请核对刚才的操作是否保留");
     } else setSmall(true);
@@ -300,6 +320,28 @@ export default function Studio({
     notify("已把问题填入对话，确认后再发送");
     return true;
   };
+  async function updateData(base: number, changes: Record<string, string | null>) {
+    if (locked || !beforeSwitch.current || current?.id !== readyRevision) throw Error("请等待预览就绪。");
+    setSaving(true);
+    try {
+      await beforeSwitch.current();
+      const writer = createWriter(id, base);
+      await writer.write({ clear: false, changes });
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("kite-state:" + id);
+        channel.postMessage(writer.version);
+        channel.close();
+      }
+      if (mounted.current) {
+        setReadyRevision(undefined);
+        setDataVersion(writer.version);
+        setReload((x) => x + 1);
+      }
+      return writer.version;
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  }
   async function checkItem(row: ReviewItem, checked: boolean) {
     if (!current || locked) return;
     setWriting(row.key);
@@ -340,7 +382,8 @@ export default function Studio({
     setReadyRevision(undefined);
     setSide("chat");
     setAudit(undefined);
-    setRuntime("");
+    setConsoleOpen(false);
+    setConsoleEntries([]);
     setRuntimeHidden(false);
     setHistoryId("");
     setPanel(null);
@@ -424,9 +467,13 @@ export default function Studio({
   }
   const queueMode = !!run || (!failure && queue.items.length > 0);
   function enqueue(input: BuildInput) {
+    if (input.model === "local" && /请修复 v\d+ 预览中的运行错误/.test(input.prompt)) {
+      return failInfo("端侧模式不能自动修复代码。请选智能模式，或在代码页手动修改。");
+    }
     const request = selectedContext
       ? { ...input, prompt: input.prompt + "\n\n" + selectedContext }
       : input;
+    if (request.prompt.length > 3000) return failInfo("加上选中位置后超过 3000 字，请精简需求。");
     if (queueMode) {
       if (queue.items.length >= maxPending) return failInfo("队列已满，请先完成或移除部分需求。");
       dispatch({ type: "append", job: { input: request, id: crypto.randomUUID() } });
@@ -480,11 +527,15 @@ export default function Studio({
     }
     dispatch({ type: "resume" });
   }
-  const reportProblem = useCallback((text: string) => {
-    setRuntime(text);
+  const reportConsole = useCallback((entry: ConsoleEntry) => {
     setRuntimeHidden(false);
+    setConsoleEntries((entries) => addFault(entries, entry));
     dispatch({ type: "pause" });
   }, []);
+  const reportProblem = useCallback(
+    (message: string) => reportConsole({ kind: "page", message }),
+    [reportConsole],
+  );
 
   // Defer launch to avoid duplicate requests during React's strict-mode mount check.
   useEffect(() => {
@@ -505,8 +556,17 @@ export default function Studio({
   }, [id]);
   useEffect(() => {
     const el = log.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    // The composer and suggestions can resize after the version card mounts.
+    const observer = new ResizeObserver(() => {
+      if (pinned.current) el.scrollTop = el.scrollHeight;
+    });
+    pinned.current = true;
+    observer.observe(el);
+    if (el.lastElementChild) observer.observe(el.lastElementChild);
     if (mobileChat) setMobileUpdate(false);
+    return () => observer.disconnect();
   }, [project?.versions.length, !!run, failure, mobileChat, side]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -549,7 +609,7 @@ export default function Studio({
     void build({ ...failure.input, model: prefs.model });
   };
   async function saveSource() {
-    if (dirty === null || busy || !project) return;
+    if (dirty === null || !changed || busy || !project) return;
     if (blocked) {
       setEditError(
         outdated ? "请先在预览中载入最新数据，代码草稿将会保留。" : "请先在预览中确认应用数据已保存。",
@@ -689,13 +749,36 @@ export default function Studio({
     }
   }
   function fix() {
-    if (!runtime || !current || locked || !canFix) return;
-    void build({
-      model: prefs.model,
-      prompt: "请修复预览中的运行错误，保留原功能。错误信息为 " + runtime,
-      style: "auto",
-    });
+    if (!current || locked || !consoleEntries.length) return;
+    if (addFeedback(repairPrompt(consoleEntries, versions.length))) {
+      setConsoleOpen(false);
+      if (!canFix) notify("已填入修复草稿，需选择智能模式或手动修改代码");
+    }
   }
+  function reloadPreview() {
+    setConsoleEntries([]);
+    setRuntimeHidden(false);
+    setReload((x) => x + 1);
+    showPreview();
+  }
+  function showConsole() {
+    setPublishOpen(false);
+    setConsoleOpen(true);
+    showPreview();
+  }
+  const consoleButton = current && (
+    <button
+      className={"console-action" + (runtime ? " has-errors" : "")}
+      aria-label={"预览 Console" + (runtime ? " · " + consoleEntries.length + " 条错误" : "")}
+      aria-expanded={consoleOpen}
+      title="查看预览运行日志"
+      onClick={() => setConsoleOpen((open) => !open)}
+    >
+      <Terminal size={16} />
+      <span>Console</span>
+      {runtime && <b>{consoleEntries.length}</b>}
+    </button>
+  );
   if (loading)
     return (
       <div className="waiting">
@@ -806,7 +889,7 @@ export default function Studio({
           }}
         >
           <CodeXml size={16} />
-          代码
+          代码{changed && " *"}
         </button>
       </div>
       <div className="studio-layout">
@@ -857,7 +940,10 @@ export default function Studio({
               onDraft={addFeedback}
               onAction={reviewAction}
               onExport={() => setPublishOpen(true)}
-              onPreview={showPreview}
+              onPreview={() => {
+                showPreview();
+                if (matchMedia("(min-width:801px)").matches) setExpanded(true);
+              }}
             />
           )}
           {current && side === "data" && (
@@ -878,11 +964,18 @@ export default function Studio({
                 version={dataVersion}
                 notify={notify}
                 showPreview={showPreview}
-                locked={locked}
+                onChange={updateData}
+                locked={locked || current.id !== readyRevision}
               />
             </Suspense>
           )}
-          <div className="chat-log" ref={log}>
+          <div
+            className="chat-log"
+            ref={log}
+            onScroll={({ currentTarget: el }) => {
+              pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+            }}
+          >
             {versions.map((v, index) => (
               <div
                 key={v.id}
@@ -1027,7 +1120,7 @@ export default function Studio({
                 </button>
               )
             )}
-            {current && !locked && !failure && !queue.items.length && (
+            {current && !locked && !failure && !queue.items.length && !draft.trim() && (
               <div className="suggestions">
                 {suggestions(current).map((t) => (
                   <button
@@ -1121,7 +1214,7 @@ export default function Studio({
                 onClick={() => setTab("code")}
               >
                 <CodeXml size={17} />
-                代码{dirty !== null && " *"}
+                代码{changed && " *"}
               </button>
             </div>
             <div className="device-tabs">
@@ -1159,14 +1252,11 @@ export default function Studio({
                   <span>点选编辑</span>
                 </button>
               )}
+              {consoleButton}
               <IconButton
                 label="重新加载预览"
                 disabled={!current || blocked || busy}
-                onClick={() => {
-                  setRuntime("");
-                  setReload((x) => x + 1);
-                  setTab("preview");
-                }}
+                onClick={reloadPreview}
               >
                 <RefreshCw />
               </IconButton>
@@ -1205,11 +1295,7 @@ export default function Studio({
           {runtime && !runtimeHidden && (
             <div className="inline-error studio-warning" role="alert">
               <span>预览出错 · {runtime}</span>
-              {canFix && (
-                <button onClick={fix} disabled={locked}>
-                  让 AI 修复
-                </button>
-              )}
+              <button onClick={showConsole}>查看日志</button>
               {tab === "preview" && <button onClick={showCode}>查看代码</button>}
               {!canFix && versions.length > 1 && (
                 <button onClick={() => history(versions.at(-2))} disabled={locked}>
@@ -1242,6 +1328,16 @@ export default function Studio({
             </div>
           )}
           <div className="workbody">
+            {consoleOpen && current && (
+              <ConsolePanel
+                entries={consoleEntries}
+                close={() => setConsoleOpen(false)}
+                repair={fix}
+                reload={reloadPreview}
+                locked={locked}
+                local={!canFix}
+              />
+            )}
             <div className={"frame-box" + (small ? " narrow" : "") + (tab === "code" ? " off" : "")}>
               {current ? (
                 <Preview
@@ -1253,7 +1349,11 @@ export default function Studio({
                   beforeSwitch={beforeSwitch}
                   frozen={saving || run?.progress.step === "save"}
                   onProblem={reportProblem}
-                  onReady={(ready) => setReadyRevision(ready ? current.id : undefined)}
+                  onConsole={reportConsole}
+                  onReady={(ready) => {
+                    setReadyRevision(ready ? current.id : undefined);
+                    if (!ready) setConsoleEntries([]);
+                  }}
                   onStatus={setStatus}
                   onSaved={setDataVersion}
                   onAudit={setAudit}
@@ -1317,6 +1417,7 @@ export default function Studio({
             )}
           </div>
           <div className="mobile-action">
+            {consoleButton}
             {current && !run && (
               <button
                 aria-label="点选编辑"
@@ -1394,6 +1495,9 @@ export default function Studio({
               : 0
           }
           runtime={runtime}
+          consoleCount={consoleEntries.length}
+          openConsole={showConsole}
+          ready={readyRevision === current.id}
           status={status}
           notify={notify}
           onClose={() => setPublishOpen(false)}

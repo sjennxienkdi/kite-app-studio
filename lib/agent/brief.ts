@@ -22,6 +22,14 @@ const briefSchema = z.object({
     .default([]),
 });
 export type Brief = z.infer<typeof briefSchema>;
+export function recommendedAnswers(brief: Brief): string[][] {
+  const sensitive =
+    /公开|外发|上传|分享|联[网机]|云端|推送|通知|发送|注册|登录|密码|付费|支付|扣款|删除|清空|同步|publish|share|upload|delete|payment|sync|send/i;
+  return brief.questions.map((q) =>
+    sensitive.test([q.label, ...q.choices].join(" ")) ? [] : [q.choices[0]],
+  );
+}
+
 export function choiceAnswers(brief: Brief, answers: string[][]) {
   return brief.questions.map((q, i) =>
     q.choices
@@ -72,7 +80,7 @@ const pageIdeas: Partial<Record<Section["kind"], string[]>> = {
   kanban: ["拖动卡片切换任务状态", "记录优先级与截止日期"],
   reading: ["维护书名和作者", "按阅读状态筛选并评分"],
 };
-export function outlineFromPlan(plan: Blueprint): Brief {
+export function outlineFromPlan(plan: Blueprint, request = ""): Brief {
   const s = plan.sections[0],
     records = s.view !== "special";
   const tasks =
@@ -88,6 +96,31 @@ export function outlineFromPlan(plan: Blueprint): Brief {
         ]
       : [s.subtitle]);
   const features = [...tasks];
+  const questions: Brief["questions"] = [];
+  if (s.options.weekly) features.push("查看本周新增与完成的任务，按负责人汇总并导出周报文本");
+  if (s.kind === "kanban") {
+    if (s.options.filter) features.push("按负责人和状态筛选任务，查看各状态的任务数");
+    if (!s.options.weekly && !/周报|本周汇总/.test(request))
+      questions.push({ label: "进度怎么复盘？", choices: ["生成本周周报", "只看当前任务进度"] });
+    if (!s.fields.some((f) => f.label === "标签") && !/标签/.test(request))
+      questions.push({ label: "如何组织任务？", choices: ["按负责人和优先级管理", "再添加标签字段"] });
+    if (!/导出|CSV/i.test(request) && !s.options.export)
+      questions.push({
+        label: "需要将任务明细交给同事吗？",
+        choices: ["开启 CSV 导出", "关闭 CSV 导出"],
+      });
+  } else if (records && s.kind !== "habit") {
+    if (!/表格|列表|卡片|看板/.test(request) && s.view !== "board") {
+      const views = ["列表布局", "卡片布局", "表格布局"];
+      const picked = s.view === "cards" ? 1 : s.view === "table" ? 2 : 0;
+      questions.push({
+        label: "记录用哪种方式展示？",
+        choices: [views[picked], ...views.filter((_, i) => i !== picked)],
+      });
+    }
+    if (!s.options.export && !/导出|csv/i.test(request))
+      questions.push({ label: "需要导出功能吗？", choices: ["开启 CSV 导出", "关闭 CSV 导出"] });
+  }
   if (records && s.options.search) features.push("按关键词搜索" + s.item);
   if (records && s.options.export) features.push("导出 CSV");
   if (plan.sections.length > 1)
@@ -103,15 +136,7 @@ export function outlineFromPlan(plan: Blueprint): Brief {
     goal: s.subtitle || "创建可操作的" + plan.name,
     features: [...new Set(features.filter(Boolean))],
     design: lookLabels[plan.look] + "，主题色 " + plan.accent,
-    questions:
-      records && !["habit", "kanban"].includes(s.kind)
-        ? [
-            { label: "记录用哪种方式展示？", choices: ["列表布局", "卡片布局", "表格布局"] },
-            ...(!s.options.export
-              ? [{ label: "需要导出功能吗？", choices: ["开启 CSV 导出", "关闭 CSV 导出"] }]
-              : []),
-          ]
-        : [],
+    questions,
   };
 }
 export function buildBriefPrompt(

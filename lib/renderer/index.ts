@@ -2,6 +2,8 @@ import { artNames, type Art, type Output } from "../domain/blueprint";
 import { buildHTML } from "./build";
 import baseJS from "./runtime/base.js?raw";
 import baseCSS from "./runtime/base.css?raw";
+import weeklyJS from "./runtime/weekly.js?raw";
+import weeklyCSS from "./runtime/weekly.css?raw";
 import recordsJS from "./runtime/records.js?raw";
 import recordsCSS from "./runtime/records.css?raw";
 import gamesJS from "./runtime/games.js?raw";
@@ -13,6 +15,7 @@ import showcaseCSS from "./runtime/showcase.css?raw";
 
 const source = {
   base: { js: baseJS, css: baseCSS },
+  weekly: { js: weeklyJS, css: weeklyCSS },
   records: { js: recordsJS, css: recordsCSS },
   focus: { js: focusJS, css: focusCSS },
   games: { js: gamesJS, css: gamesCSS },

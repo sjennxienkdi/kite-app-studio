@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { LIMITS, looks, type ImportedData, type StyleChoice } from "../../lib/domain/blueprint";
 import { lookLabels } from "../../lib/agent/style";
+import { localGap } from "../../lib/agent/coverage";
 import { readSheet } from "../../lib/agent/import";
 import { warmModel } from "../../lib/agent/semantic";
 import type { ApprovedBrief } from "../../lib/domain/brief";
@@ -143,7 +144,14 @@ export function Composer({
     }
     setError("");
     const build = { prompt: draft.trim(), model, style, sheet };
-    if (plan) {
+    if (
+      plan ||
+      (!studio &&
+        model === "local" &&
+        !sheet &&
+        !draft.includes("\n\n以确认后的方案为准\n") &&
+        localGap(build.prompt))
+    ) {
       setPlanning(build);
       return;
     }
@@ -258,12 +266,20 @@ export function Composer({
                 if (v === "local") warmModel();
               }}
             />
-            {specifiedModels.length > 0 && (
+            {model !== "local" && specifiedModels.length > 0 && (
               <Dropdown
                 className="model-specific"
                 label="指定模型"
-                options={specifiedModels}
-                value={selectedSpecified ? model : specifiedModels[0].value}
+                options={[
+                  {
+                    value: "auto",
+                    label: "自动选择",
+                    detail: "由智能模式决定生成方式",
+                    icon: <Sparkles size={16} />,
+                  },
+                  ...specifiedModels,
+                ]}
+                value={selectedSpecified ? model : "auto"}
                 up={studio}
                 trigger={<span>{selectedSpecified ? modelName(model) : "指定模型"}</span>}
                 onChange={setModel}
@@ -354,8 +370,8 @@ export function Composer({
             close={() => setPlanning(undefined)}
             accept={(prompt, build, brief, modelOverride) => {
               setPlanning(undefined);
+              if (modelOverride && modelOverride !== planning.model) setModel(modelOverride);
               if (build) {
-                if (modelOverride) setModel(modelOverride);
                 onSubmit({ ...planning, prompt, brief, model: modelOverride ?? planning.model });
                 setSheet(undefined);
               } else {

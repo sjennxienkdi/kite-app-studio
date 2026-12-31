@@ -9,7 +9,7 @@ import {
 } from "../domain/blueprint";
 import { catalog, field, makeSection } from "./catalog";
 import { extractTitle, stylePlan } from "./style";
-import { companions, mentions, omitPageNames, rankIntents, route } from "./router";
+import { companions, mentions, omitPageNames, rankIntents, route, teamWorkflow } from "./router";
 import {
   appendColumn,
   customizeFields,
@@ -31,6 +31,7 @@ const featureWords = {
 };
 const featureLabels = {
   stats: "统计概览",
+  weekly: "本周周报",
   search: "搜索",
   filter: "筛选",
   export: "CSV 导出",
@@ -67,6 +68,10 @@ function numberIn(text: string, pattern: RegExp, max: number) {
 }
 function setFeatures(s: Section, text: string) {
   const { options: o } = s;
+  if (s.kind === "kanban" || s.kind === "tasks") {
+    const weekly = /周报|本周汇总|周总结|weekly report/i.exec(text);
+    if (weekly) o.weekly = !removeIntent.test(text.slice(0, weekly.index));
+  }
   if (s.kind === "ledger") {
     const match = text.match(
       /预算\s*(?:设为|为|是|改为|改到|设成|设置为|设置成|改成|调整为|调整到|[：:])?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?!\d|,\d|\.\d|万|千)/,
@@ -261,7 +266,17 @@ function customized(kind: Kind, text: string, id: string = kind) {
   personalize(s, text);
   customizeFields(s, text, false);
   setFeatures(s, text);
-  sampleData(s, text);
+  const request = text.split("\n\n以确认后的方案为准\n")[0];
+  sampleData(s, request);
+  if ((kind === "tasks" || kind === "kanban") && teamWorkflow(request)) {
+    if (
+      !s.initialData &&
+      !/(?:附|带|给|放|含|用|有|加入|需要|生成).{0,6}(?:示例|样例|模拟数据)/.test(request)
+    )
+      s.rows = [];
+    if (s.options.weekly) s.title = "团队周报与任务";
+    s.subtitle = "集中查看任务进度和本周协作重点。";
+  }
   return s;
 }
 

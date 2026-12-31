@@ -388,6 +388,17 @@
   color: var(--brand);
   font-size: 12px;
 }
+.data-csv .data-danger {
+  color: #a34747;
+  border-color: #efcaca;
+  background: #fff8f8;
+}
+.data-row-delete {
+  margin: 0 14px 12px;
+  color: #a34747;
+  font-size: 12px;
+  font-weight: 600;
+}
 .data-rows {
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -482,4 +493,105 @@
   .studio .chat-top {
     padding-inline: 9px;
   }
+}
+
+.modal .data-confirm,
+.modal .data-confirm:hover {
+  background: #ba3a40;
+  color: white;
+}
+.data-undo {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #225f49;
+  background: #effaf5;
+  padding: 10px;
+  margin-block: 10px;
+  border-radius: 9px;
+}
+.data-undo button {
+  color: #0e7150;
+  font-weight: 650;
+}
+.data-csv {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.data-csv .data-danger {
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.data-rows .data-row-delete:hover {
+  text-decoration: underline;
+}
+.lab-panel.review-panel {
+  padding-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+.review-panel > * {
+  flex: none;
+}
+.review-cta {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  z-index: 1;
+  margin: auto -4px 0;
+  padding: 0 4px;
+  box-shadow: 0 -8px 10px #ffffffed;
+}
+.review-panel .manual-block {
+  padding-bottom: 9px;
+}
+.review-panel .lab-full {
+  margin: 9px 0;
+}
+.review-desktop {
+  display: none;
+}
+@media (min-width: 801px) {
+  .review-go {
+    display: none;
+  }
+  .review-desktop {
+    display: inline;
+  }
+}
+@media (max-height: 590px) {
+  .review-cta {
+    position: static;
+  }
+}
+.release-runtime {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #dee8e4;
+  background: #f6fcf9;
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  align-items: center;
+  border-radius: 10px;
+  color: #207651;
+  font-size: 13px;
+  text-align: left;
+  margin-top: 10px;
+}
+.release-runtime.failed {
+  color: var(--danger);
+  background: #fff5f5;
+  border-color: #f3d5d5;
+}
+.release-runtime b {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--brand);
+  white-space: nowrap;
+}
+.release-runtime svg {
+  flex: none;
 }

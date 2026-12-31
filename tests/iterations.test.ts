@@ -210,3 +210,13 @@ test("failed steps and precise reasons survive a reload without retrying an alre
   assert.deepEqual(recoverSession(data, [id]).failures, []);
   assert.equal(recoverSession(data, [id]).active, undefined);
 });
+
+test("brief recommends only safe defaults and keeps specialist local gaps explicit", async () => {
+  const draft = planApp({ prompt: "手冲咖啡冲煮记录本，记录研磨度和风味评分", scores: {}, style: "auto" }).plan;
+  const { outlineFromPlan, recommendedAnswers } = await import("../lib/agent/brief");
+  const brief = outlineFromPlan(draft, "手冲咖啡冲煮记录本，记录研磨度和风味评分");
+  assert.deepEqual(
+    recommendedAnswers(brief),
+    brief.questions.map((q) => (/公开|上传|删除|同步/.test(q.label) ? [] : [q.choices[0]])),
+  );
+});

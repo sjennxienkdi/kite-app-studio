@@ -136,7 +136,7 @@ export function ReviewPanel({
       </div>
     );
   return (
-    <div className="lab-panel">
+    <div className="lab-panel review-panel">
       <div className="lab-heading">
         <h3>版本验收</h3>
         <span>v{version}</span>
@@ -232,6 +232,8 @@ export function ReviewPanel({
             );
           })}
         </div>
+      </section>
+      <div className="review-cta">
         {done === items.length && !issue ? (
           <button disabled={locked} className="primary lab-full" onClick={onExport}>
             <ClipboardCheck size={16} />
@@ -239,11 +241,12 @@ export function ReviewPanel({
           </button>
         ) : (
           <button className="secondary lab-full" onClick={onPreview}>
-            打开预览继续试用
+            <span className="review-go">打开预览继续试用</span>
+            <span className="review-desktop">大屏试用应用</span>
             <ArrowUpRight size={15} />
           </button>
         )}
-      </section>
+      </div>
     </div>
   );
 }

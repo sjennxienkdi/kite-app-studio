@@ -5,7 +5,7 @@ import corpus from "./intents.json";
 // A "calendar view" or a "kanban view" can also be a feature of another tool.
 const signals: Record<Kind, RegExp> = {
   tasks: /待办|代办|购物清单|打勾|任务清单|任务列表|任务管理|事项清单|to[- ]?dos?\b|task list|checklist/i,
-  kanban: /看板|项目管理|项目进[度展]|团队协作|kanban|trello|project management/i,
+  kanban: /看板|项目管理|项目进[度展]|团队协作|团队周报|任务追踪|kanban|trello|project management/i,
   ledger:
     /记[账帐]|账本|账单|收支|收入.{0,6}支出|个人财务|预算管理|开[销支]|消费记录|budget tracker|expense|finance|money manager/i,
   habit: /习惯|打卡|每天签到|habit|daily streak/i,
@@ -49,7 +49,20 @@ function textMatches(prompt: string, key: Kind) {
   );
 }
 
+// Owner or status alone can just as easily belong to a CRM or a book list.
+export function teamWorkflow(text: string) {
+  if (/团队周报|项目进[度展]|项目管理|任务追踪|团队协作/.test(text)) return true;
+  if (!/任务|项目|工单|看板|待办/.test(text)) return false;
+  const stages = /多状态|切换状态|状态筛选|进行中|按状态|阶段|分栏|流转/.test(text);
+  return (
+    stages ||
+    /团队|周报|协作|里程碑|多人/.test(text) ||
+    (/负责人/.test(text) && !/个人|我的|今日|待办|打勾/.test(text))
+  );
+}
+
 export function rankIntents(prompt: string, scores: Scores) {
+  const workflow = teamWorkflow(prompt);
   return kinds
     .map((kind) => {
       const hit = signals[kind].exec(prompt);
@@ -61,6 +74,12 @@ export function rankIntents(prompt: string, scores: Scores) {
       if (kind === "focus" && /\d+\s*分钟/.test(prompt) && hit) score += 0.25;
       if (kind === "ledger" && /记[账帐]/.test(prompt)) score += 0.32;
       if (kind === "kanban" && /看板/.test(prompt)) score += 0.1;
+      // Collaboration requests are structurally closer to a multi-state board
+      // than to a personal two-state checklist, even when the word "看板" is
+      // omitted. Keep this deterministic so offline mode does not silently
+      // degrade a team workflow into a private to-do list.
+      if (workflow && kind === "kanban") score += 0.86;
+      if (workflow && kind === "tasks") score -= 0.36;
       if (kind === "journal" && /读书笔记/.test(prompt)) score -= 0.36;
       return { kind, score, semantic, words, position, explicit: !!hit };
     })
@@ -79,6 +98,12 @@ export function omitPageNames(prompt: string, pages: Kind[]) {
 export function route(prompt: string, scores: Scores) {
   const rank = rankIntents(prompt, scores);
   const [first, second] = rank;
+  if (
+    teamWorkflow(prompt) &&
+    first.kind === "kanban" &&
+    rank.every((x) => !x.explicit || ["kanban", "tasks", "generic"].includes(x.kind))
+  )
+    return "kanban";
   // When several tools are explicitly joined, weighting a detailed add-on
   // above a short main request should not change the first page.
   const lead = rank
@@ -98,7 +123,8 @@ export function route(prompt: string, scores: Scores) {
     first.explicit ||
     first.words >= 0.19 ||
     first.semantic >= 0.64 ||
-    (first.semantic >= 0.56 && first.score - second.score >= 0.048)
+    (first.semantic >= 0.56 && first.score - second.score >= 0.048) ||
+    (first.kind === "kanban" && teamWorkflow(prompt) && first.score >= 0.55)
   )
     return first.kind;
   return "generic";

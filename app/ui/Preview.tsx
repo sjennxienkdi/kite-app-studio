@@ -6,6 +6,7 @@ import {
   type InterfaceAudit,
   type FrameEvent,
 } from "../../lib/renderer/sandbox";
+import { readFault, type ConsoleEntry } from "../../lib/renderer/diagnostics";
 import { exportFile, inlineArt } from "../../lib/renderer";
 import { APIError } from "../api";
 import type { Patch } from "../../lib/domain/protocol";
@@ -21,6 +22,7 @@ interface Props {
   label: string;
   reload?: number;
   onProblem?: (message: string) => void;
+  onConsole?: (entry: ConsoleEntry) => void;
   onAudit?: (audit: InterfaceAudit | undefined) => void;
   onSaved?: (version: number) => void;
   onReady?: (ready: boolean) => void;
@@ -60,6 +62,7 @@ export function Preview({
   label,
   reload = 0,
   onProblem,
+  onConsole,
   onAudit,
   onSaved,
   onReady,
@@ -78,11 +81,11 @@ export function Preview({
   const retrySave = useRef<() => void>(() => {});
   const editing = !!visual && !projectId;
   const syncVisual = useRef<(() => void) | null>(null);
-  const handlers = useRef({ onProblem, onStatus, onToast, onReady, visual, onAudit, onSaved });
+  const handlers = useRef({ onProblem, onConsole, onStatus, onToast, onReady, visual, onAudit, onSaved });
   useEffect(() => {
-    handlers.current = { onProblem, onStatus, onToast, onReady, visual, onAudit, onSaved };
+    handlers.current = { onProblem, onConsole, onStatus, onToast, onReady, visual, onAudit, onSaved };
     if (editing) syncVisual.current?.();
-  }, [onProblem, onStatus, onToast, onReady, visual, editing, onAudit, onSaved]);
+  }, [onProblem, onConsole, onStatus, onToast, onReady, visual, editing, onAudit, onSaved]);
   useEffect(() => {
     const token = crypto.randomUUID();
     let closed = false,
@@ -180,7 +183,7 @@ export function Preview({
     function receive(ev: MessageEvent<FrameEvent>) {
       if (closed || ev.source !== el.contentWindow || ev.data?.kite !== token || ev.origin !== "null")
         return;
-      const { type, key, value, message, rendered } = ev.data;
+      const { type, key, value, rendered } = ev.data;
       if ((type === "ready" || type === "audit") && projectId)
         handlers.current.onAudit?.(readAudit(ev.data.audit));
       if (editing && (type === "pick" || type === "unpick")) {
@@ -202,10 +205,13 @@ export function Preview({
       if (type === "quota") {
         handlers.current.onToast?.("应用数据过大，本次更改未保存。");
       }
-      if (type === "problem") {
-        clearTimeout(loadTimer);
-        setLoading(false);
-        handlers.current.onProblem?.(String(message).slice(0, 460));
+      if (type === "problem" || type === "console") {
+        const fault = readFault(ev.data);
+        if (fault) {
+          if (handlers.current.onConsole) handlers.current.onConsole(fault);
+          else handlers.current.onProblem?.(fault.message);
+        }
+        return;
       }
       if (type === "link") handlers.current.onToast?.("预览中已停用外部导航。");
       if (type === "file") {
@@ -283,6 +289,7 @@ export function Preview({
           if (!closed) {
             setLoading(false);
             setError("应用启动未完成，请检查代码或重新加载。");
+            handlers.current.onProblem?.("应用启动未完成，请检查代码或重新加载。");
           }
         }, 11000);
       })

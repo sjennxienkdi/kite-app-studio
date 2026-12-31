@@ -1,4 +1,5 @@
 import { type StorageState } from "../domain/blueprint";
+import { readFault, type FaultKind } from "./diagnostics";
 import { safeJSON } from "./build";
 import bridge from "./bridge.js?raw";
 import editor from "./visual-bridge.js?raw";
@@ -9,14 +10,28 @@ const csp =
 // allow-forms enables validation and local submit handlers. CSP form-action
 // 'none' still prevents a document from submitting to a remote endpoint.
 export const previewPolicy = "allow-scripts allow-forms";
+
 export type FrameEvent = {
   kite: string;
-  type: "write" | "clear" | "problem" | "quota" | "link" | "ready" | "file" | "pick" | "unpick" | "audit";
+  type:
+    | "write"
+    | "clear"
+    | "problem"
+    | "console"
+    | "quota"
+    | "link"
+    | "ready"
+    | "file"
+    | "pick"
+    | "unpick"
+    | "audit";
   audit?: unknown;
   picked?: unknown;
   key?: string;
   value?: string | null;
   message?: string;
+  kind?: FaultKind;
+  stack?: string;
   rendered?: boolean;
   viewport?: number;
   contentWidth?: number;
@@ -90,8 +105,13 @@ export async function probe(
     }
     function receive(ev: MessageEvent<FrameEvent>) {
       if (ev.source !== frame.contentWindow || ev.data?.kite !== token || ev.origin !== "null") return;
-      if (ev.data.type === "problem")
-        finish(new Error("初始化异常：" + String(ev.data.message).slice(0, 460)));
+      const fault = readFault(ev.data);
+      if (fault)
+        return finish(
+          new Error(
+            "初始化异常 · " + fault.message + (fault.stack ? "\n" + fault.stack.slice(0, 200) : ""),
+          ),
+        );
       if (ev.data.type === "ready") {
         const { rendered, viewport, contentWidth, brokenImages } = ev.data;
         if (!rendered) return finish(new Error("应用没有显示可见内容。"));

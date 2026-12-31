@@ -1,0 +1,52 @@
+.weekly-hidden {
+  display: none !important;
+}
+.weekly-tabs {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 20px;
+}
+.weekly-report {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.weekly-report h2 {
+  font-size: clamp(16px, 2.2vw, 22px);
+}
+.weekly-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.weekly-section,
+.weekly-owners {
+  padding: 18px 20px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+.weekly-line {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.weekly-line:not(.spread) {
+  display: grid;
+  gap: 5px;
+}
+.weekly-line span:first-child {
+  font-weight: 550;
+}
+@media (max-width: 580px) {
+  .weekly-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .weekly-report {
+    gap: 12px;
+  }
+  .weekly-section,
+  .weekly-owners {
+    padding: 14px;
+  }
+}

@@ -104,6 +104,19 @@ test("custom choices, actual initial entries, empty data, budget and visual over
   assert.equal(planApp({ prompt: "做一个深色记账应用", style: "paper", scores: {} }).plan.look, "paper");
   assert.equal(extractTitle("制作一个叫做「桥」的应用"), "桥");
 });
+test("offline collaboration requests prefer a board and do not invent aggregate quantity fields", () => {
+  const prompt =
+    "做一个团队周报与任务追踪工具，可以新增任务、设置负责人和优先级、切换状态（待开始/进行中/已完成）、按关键词和状态筛选，并统计各状态数量，所有任务数据需要持久化保存。";
+  const result = first(prompt);
+  assert.equal(result.kind, "kanban");
+  assert.equal(result.view, "board");
+  assert.ok(result.fields.some((field) => field.label === "负责人"));
+  assert.ok(result.fields.some((field) => field.label === "优先级"));
+  assert.ok(result.fields.some((field) => field.label === "状态"));
+  assert.ok(!result.fields.some((field) => field.label === "数量"));
+  assert.deepEqual(result.rows, []);
+  assert.match(result.subtitle, /协作重点/);
+});
 test("non-catalog requests can create custom fields, with independent keys and validation", () => {
   const app = first("做一个宠物寄养登记表，字段包括宠物名字、天数、价格、电话、备注，支持搜索和导出");
   assert.equal(app.fields[0].key, "title");
@@ -314,4 +327,21 @@ test("changing only the rest interval in a multi-part edit keeps focus duration"
   assert.equal(b.options.rest, 10);
   assert.equal(b.options.minutes, 40);
   assert.equal(first("改成 8 分钟休息，背景使用海景", a).options.minutes, 40);
+});
+
+test("structural cues do not hijack unrelated tools and metrics do not erase input quantities", () => {
+  assert.equal(first("做一个阅读清单，切换状态并按状态筛选").kind, "reading");
+  assert.equal(first("做一个客户管理，设置负责人，按阶段和状态筛选").kind, "contacts");
+  assert.equal(first("做一个库存管理，记录商品、数量、单价，并统计各类数量").kind, "inventory");
+  assert.ok(
+    first("做登记表，字段为商品、数量、单价，并统计各类数量").fields.some((f) => f.label === "数量"),
+  );
+  assert.equal(first("我的待办清单，标注负责人").kind, "tasks");
+  const project = plan(
+    "团队周报与任务追踪，可以设置负责人和优先级、切换状态、按关键词筛选，并统计各状态数量",
+  ).plan;
+  assert.equal(project.sections[0].options.weekly, true);
+  assert.equal(project.sections.length, 1);
+  assert.equal(first("关闭周报", project).options.weekly, false);
+  assert.equal(first("做项目管理看板，初始任务为检查接口、确认清单").rows.length, 2);
 });

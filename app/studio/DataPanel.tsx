@@ -15,8 +15,8 @@ import { exportFile } from "../../lib/renderer/file";
 import { api } from "../api";
 import { loadSnapshot } from "../state";
 import { type SaveStatus } from "../ui/Preview";
-import { IconButton, Spinner, type Notify } from "../ui/common";
-import { cells, readGroups, dataTitle, groupCSV, searchRows } from "./data";
+import { Modal, IconButton, Spinner, type Notify } from "../ui/common";
+import { cells, readGroups, dataTitle, groupCSV, matchingIndexes, editGroup } from "./data";
 import { fileSize } from "./release";
 
 export default function DataPanel({
@@ -27,6 +27,7 @@ export default function DataPanel({
   version,
   notify,
   showPreview,
+  onChange,
   locked,
 }: {
   projectId: string;
@@ -36,6 +37,7 @@ export default function DataPanel({
   version: number;
   notify: Notify;
   showPreview: () => void;
+  onChange: (base: number, changes: Record<string, string | null>) => Promise<number>;
   locked: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
@@ -46,6 +48,8 @@ export default function DataPanel({
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState(20);
+  const [confirm, setConfirm] = useState<{ group: string; version: number; index?: number }>();
+  const [undo, setUndo] = useState<{ version: number; key: string; value: string }>();
   useEffect(() => {
     let closed = false;
     if (status === "saving") return;
@@ -69,7 +73,8 @@ export default function DataPanel({
   }, [projectId, status, version, refresh]);
   const groups = useMemo(() => (snapshot ? readGroups(snapshot.state, output) : []), [snapshot, output]);
   const group = groups.find((g) => g.id === current) ?? groups[0];
-  const rows = useMemo(() => (group ? searchRows(group, filter) : []), [group, filter]);
+  const indexes = useMemo(() => (group ? matchingIndexes(group, filter) : []), [group, filter]);
+  const rows = useMemo(() => indexes.map((i) => group.rows[i]), [indexes, group]);
   const blocked =
     locked || !!error || !snapshot || busy || reading || status !== "saved" || snapshot.version < version;
   const all = useMemo(() => JSON.stringify(snapshot?.state ?? {}), [snapshot]);
@@ -93,6 +98,49 @@ export default function DataPanel({
     } catch (e) {
       notify((e as Error).message, { error: true });
     } finally {
+      setBusy(false);
+    }
+  }
+  async function apply(restore = false) {
+    if (
+      !snapshot ||
+      blocked ||
+      (restore
+        ? !undo || undo.version !== snapshot.version
+        : !group || !confirm || confirm.group !== group.id || confirm.version !== snapshot.version)
+    )
+      return;
+    setBusy(true);
+    try {
+      const changes = restore
+        ? { [undo!.key]: undo!.value }
+        : editGroup(snapshot.state, group, confirm?.index);
+      const result = await onChange(snapshot.version, changes);
+      const nextState = { ...snapshot.state };
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === null) delete nextState[key];
+        else nextState[key] = value;
+      }
+      setSnapshot({ version: result, state: nextState });
+      setUndo(
+        restore ? undefined : { version: result, key: group.key, value: snapshot.state[group.key] },
+      );
+      setFilter("");
+      setLimit(20);
+      notify(
+        restore
+          ? "已撤销并重载预览"
+          : confirm?.index !== undefined
+            ? "已删除记录并重载预览"
+            : group.array
+              ? "已清空本组记录"
+              : "已重置本组设置",
+      );
+    } catch (e) {
+      notify((e as Error).message, { error: true });
+      setRefresh((value) => value + 1);
+    } finally {
+      setConfirm(undefined);
       setBusy(false);
     }
   }
@@ -126,6 +174,14 @@ export default function DataPanel({
       )}
       {snapshot && (
         <>
+          {undo && undo.version === snapshot.version && (
+            <div className="data-undo" role="status">
+              数据已更新
+              <button disabled={blocked} onClick={() => void apply(true)}>
+                撤销上一步
+              </button>
+            </div>
+          )}
           <div className="data-stats">
             <Database size={17} />
             <strong>{groups.length} 组数据</strong>
@@ -189,13 +245,22 @@ export default function DataPanel({
                     导出{filter.trim() ? "筛选结果" : "本组"} CSV
                   </button>
                 )}
+                {!group.protected && (
+                  <button
+                    className="data-danger"
+                    disabled={blocked || (group.array && !group.rows.length)}
+                    onClick={() => setConfirm({ group: group.id, version: snapshot.version })}
+                  >
+                    {group.array ? "清空本组" : "重置本组"}
+                  </button>
+                )}
               </div>
               <div className="data-rows" key={group.id + ":" + filter + ":" + snapshot.version}>
                 {rows.slice(0, limit).map((row, i) => (
                   <details key={i}>
                     <summary>
                       <ChevronRight size={14} />
-                      <span>{dataTitle(row, i)}</span>
+                      <span>{dataTitle(row, indexes[i])}</span>
                     </summary>
                     <dl>
                       {cells(row, group.fields)
@@ -211,6 +276,17 @@ export default function DataPanel({
                           </div>
                         ))}
                     </dl>
+                    {group.array && (
+                      <button
+                        className="data-row-delete"
+                        disabled={blocked}
+                        onClick={() =>
+                          setConfirm({ group: group.id, version: snapshot.version, index: indexes[i] })
+                        }
+                      >
+                        删除这条记录
+                      </button>
+                    )}
                   </details>
                 ))}
               </div>
@@ -242,6 +318,63 @@ export default function DataPanel({
                 <ArrowUpRight size={14} />
               </button>
             </div>
+          )}
+          {confirm && (
+            <Modal
+              title={
+                confirm.index !== undefined
+                  ? "删除这条记录？"
+                  : group?.array
+                    ? "清空本组记录？"
+                    : "重置这组设置？"
+              }
+              onClose={() => {
+                if (!busy) setConfirm(undefined);
+              }}
+            >
+              <div className="modal-body">
+                {group && confirm.group === group.id && confirm.version === snapshot.version ? (
+                  <>
+                    <p>
+                      {confirm.index !== undefined
+                        ? "将删除「" + dataTitle(group.rows[confirm.index], confirm.index) + "」。"
+                        : group.array
+                          ? "将清空「" +
+                            group.label +
+                            "」中全部 " +
+                            group.rows.length +
+                            " 条记录，包括筛选之外的记录。"
+                          : "将移除「" + group.label + "」的保存值，由应用恢复默认设置。"}
+                    </p>
+                    <p>预览将重新加载。版本恢复不会找回数据，建议先导出备份。</p>
+                  </>
+                ) : (
+                  <p>本组数据已变化，请返回重新核对。</p>
+                )}
+              </div>
+              <div className="modal-actions">
+                <button className="plain" autoFocus disabled={busy} onClick={() => setConfirm(undefined)}>
+                  取消
+                </button>
+                <button
+                  className="primary data-confirm"
+                  disabled={
+                    blocked || confirm.group !== group?.id || confirm.version !== snapshot.version
+                  }
+                  onClick={() => void apply()}
+                >
+                  {busy ? (
+                    <Spinner />
+                  ) : confirm.index !== undefined ? (
+                    "确认删除"
+                  ) : group?.array ? (
+                    "确认清空"
+                  ) : (
+                    "确认重置"
+                  )}
+                </button>
+              </div>
+            </Modal>
           )}
           <div className="branch-project">
             <h4>另存项目</h4>

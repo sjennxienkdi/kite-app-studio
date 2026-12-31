@@ -53,7 +53,9 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
   const seed = previous ? await loadState(projectId) : {};
   const notes: string[] = [];
   signal.throwIfAborted();
-  const targeted = !!previous && prompt.includes(selectedMarker);
+  const fixing = !!previous && /请修复 v\d+ 预览中的运行错误/.test(prompt);
+  if (fixing && local) throw Error("修复运行错误需要智能模式。也可以打开代码手动修改。");
+  const targeted = !!previous && (prompt.includes(selectedMarker) || fixing);
   if (targeted && local)
     throw new Error("点选修改交互需要大模型。请切换到智能模式，或用点选编辑直接改文字和样式。");
   if ((local || auto) && !targeted && (!previous || plan)) {

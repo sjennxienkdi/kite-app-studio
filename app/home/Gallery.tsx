@@ -17,6 +17,22 @@ import {
 } from "lucide-react";
 import type { Kind } from "../../lib/domain/blueprint";
 import { samples, type Sample } from "./samples";
+import { makeSection } from "../../lib/agent/catalog";
+
+// Covers share the same rows, labels and options as the playable samples.
+const ledger = makeSection("ledger");
+const board = makeSection("kanban");
+const expenseRows = ledger.rows.filter((r) => r.flow === "支出");
+const spending = expenseRows.reduce((sum, r) => sum + Number(r.amount), 0);
+const income = ledger.rows.reduce((sum, r) => sum + (r.flow === "收入" ? Number(r.amount) : 0), 0);
+const split = new Map<string, number>();
+for (const row of expenseRows) {
+  const name = String(row.category);
+  split.set(name, (split.get(name) ?? 0) + Number(row.amount));
+}
+const bars = [...split].sort((a, b) => b[1] - a[1]);
+const price = (v: number) =>
+  "¥ " + v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const cats = ["全部", "效率工具", "生活方式", "展示网站", "趣味互动"];
 function Thumbnail({ kind }: { kind: Kind }) {
@@ -44,36 +60,38 @@ function Thumbnail({ kind }: { kind: Kind }) {
           <div className="budget-nav">
             <span>
               <PieChart />
-              轻记账
+              {ledger.title}
             </span>
             <b>
               <Plus />
-              记一笔
+              添加{ledger.item}
             </b>
           </div>
           <div className="budget-row">
             <div>
-              账户结余<strong>¥ 7,245.00</strong>
+              结余<strong>{price(income - spending)}</strong>
             </div>
             <div>
-              收入<strong>¥ 10,150.00</strong>
+              总收入<strong>{price(income)}</strong>
             </div>
             <div>
-              支出<strong>¥ 2,905.00</strong>
+              总支出<strong>{price(spending)}</strong>
+            </div>
+            <div>
+              月度预算<strong>{price(ledger.options.budget)}</strong>
             </div>
           </div>
           <div className="budget-panels">
             <div>
-              <b>月度收支</b>
+              <b>支出分布</b>
               <div className="histogram">
-                {[4, 6, 4, 7, 4.7, 6.3, 8.7, 5.5, 7, 8.3, 6, 7.5].map((h, i) => (
-                  <i key={i} style={{ height: h + "cqw" }} />
+                {bars.map(([label, amount]) => (
+                  <span key={label}>
+                    <i style={{ height: Math.max(3, (amount / bars[0][1]) * 100) + "%" }} />
+                    <small>{label}</small>
+                  </span>
                 ))}
               </div>
-            </div>
-            <div>
-              <b>支出分类</b>
-              <div className="donut" />
             </div>
           </div>
         </div>
@@ -127,29 +145,24 @@ function Thumbnail({ kind }: { kind: Kind }) {
           <Plus />
         </div>
         <div className="kan-cols">
-          {["待开始", "进行中", "已完成"].map((x, i) => (
-            <div key={x}>
-              <span>{x}</span>
-              {[0, 1].map((j) => (
-                <div className="kan-card" key={j}>
-                  <small>{["设计", "开发", "调研"][i]}</small>
-                  <b>
-                    {
-                      [
-                        "收集用户反馈",
-                        "设计移动端界面",
-                        "确定产品配色",
-                        "整理发布清单",
-                        "测试交互流程",
-                        "编写文档",
-                      ][j * 3 + i]
-                    }
-                  </b>
-                  <i />
-                </div>
-              ))}
-            </div>
-          ))}
+          {board.fields
+            .find((f) => f.key === "stage")
+            ?.options?.map((x) => (
+              <div key={x}>
+                <span>{x}</span>
+                {board.rows
+                  .filter((r) => r.stage === x)
+                  .map((row) => (
+                    <div className="kan-card" key={row.title}>
+                      <small>
+                        {row.priority} · {row.owner}
+                      </small>
+                      <b>{row.title}</b>
+                      <i />
+                    </div>
+                  ))}
+              </div>
+            ))}
         </div>
       </div>
     );

@@ -1,3 +1,4 @@
+import { modelName } from "./ui/Composer";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Home } from "./home/Home";
@@ -57,7 +58,17 @@ export default function App() {
   const prefs: Prefs = {
     model: activeModel,
     models,
-    setModel: (m) => chooseModel(pid, m),
+    setModel: (m) => {
+      chooseModel(pid, m);
+      if (m !== activeModel)
+        notify(
+          m === "local"
+            ? "已切换到端侧模式，需求留在本机"
+            : m === "auto"
+              ? "已切换到智能模式"
+              : "已指定 " + modelName(m) + " 直接编程",
+        );
+    },
     style,
     setStyle,
   };
@@ -81,7 +92,12 @@ export default function App() {
       .settings()
       .then((cfg) => {
         if (!mounted) return;
-        const stored = localStorage.getItem("kite:engine");
+        let stored: string | null = null;
+        try {
+          stored = localStorage.getItem("kite:engine");
+        } catch {
+          /* Session-only preferences. */
+        }
         const active = cfg.models.length ? ["auto", ...cfg.models] : [];
         setModels(active);
         setActiveModel(stored && [...active, "local"].includes(stored) ? stored : (active[0] ?? "local"));
@@ -178,7 +194,14 @@ export default function App() {
             </div>
           }
         >
-          <SampleDialog sample={dialog} onClose={close} onOpen={open} />
+          <SampleDialog
+            sample={dialog}
+            onClose={close}
+            onOpen={(id) => {
+              chooseModel(id, model || models[0] || "local");
+              open(id);
+            }}
+          />
         </Suspense>
       )}
       <Toast notice={notice} clear={clear} />

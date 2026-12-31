@@ -190,7 +190,17 @@ export function fromSheet(s: Section, data: ImportedData) {
   if (s.fields.some((f) => f.type === "number")) s.options.chart = true;
 }
 
+// Suppress only the calculated metric. A separate "数量" input in the
+// same request (e.g. stock quantity followed by a summary) remains a field.
+function withoutMetrics(prompt: string) {
+  return prompt.replace(
+    /(?:各(?:个|类|种)?(?:状态|类别|分类|负责人|阶段|成员|项目|任务)?|(?:统计|汇总|显示|计算|展示)(?:各|每|所有|全部|不同|按)?[^。；，,\n、]{0,10}?)(?:的)?(?:数量|计数|总数)(?!字段|列|输入框)/g,
+    "",
+  );
+}
+
 export function requestedColumns(prompt: string): string[] {
+  prompt = withoutMetrics(prompt);
   const groups = prompt.match(
     /(?:字段(?:包括|包含|分别是|为|有|是|如下)?|表头(?:为|是)?|列名(?:为|是)?|需要记录|用来记录|分别记录|每条记录(?:有|包括|包含)?|包括|包含|记录|columns?|fields?)\s*[:：为]?\s*([^。\n!！；;]{2,140})/i,
   );
@@ -215,6 +225,7 @@ export function requestedColumns(prompt: string): string[] {
 export function customizeFields(s: Section, prompt: string, isEdit: boolean) {
   if (s.view === "special" && !["gallery", "shop", "landing"].includes(s.kind)) return;
   const labels = requestedColumns(prompt);
+  const measurements = withoutMetrics(prompt);
   if (s.kind === "generic" && !isEdit && labels.length > 0) {
     s.fields = [field("title", labels[0])];
     for (const label of labels.slice(1)) appendColumn(s, label);
@@ -239,6 +250,7 @@ export function customizeFields(s: Section, prompt: string, isEdit: boolean) {
   if (s.kind !== "generic" || !labels.length || isEdit) {
     for (const [pattern, label, type, options] of common) {
       if (!pattern.test(prompt)) continue;
+      if (/^(?:数量|计数)$/.test(label) && !pattern.test(measurements)) continue;
       if (
         !isEdit &&
         !/带|有|显示|支持|包括|添加|列|可设|标注|可以|可选|设置|记录|按|含|修改|输入|字段|自定义/.test(

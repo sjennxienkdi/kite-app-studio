@@ -369,3 +369,9 @@
     width: 100%;
   }
 }
+.plan-recommendation {
+  color: #60718a;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 4px 0;
+}
