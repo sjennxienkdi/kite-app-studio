@@ -332,6 +332,7 @@ test("3D agent retries malformed geometry once with a bounded diagnosis; request
 
 import { planApp } from "../lib/agent/planner";
 import { localGap } from "../lib/agent/coverage";
+import { checkHTML } from "../lib/agent/code";
 import { sampleFromHash, samplePlan, sceneSamples } from "../app/home/samples";
 import { editGroup, readGroups } from "../app/studio/data";
 import { captureDesign } from "../lib/agent/checkpoint";
@@ -342,7 +343,18 @@ test("sample routes are read-only plans and compile all four real assemblies", (
   assert.equal(sampleFromHash("#/sample/ledger")?.kind, "ledger");
   for (const [i, s] of sceneSamples.entries()) {
     assert.equal(sampleFromHash("#/sample/scene3d/" + s.key), s);
-    const scene = samplePlan(s).sections[0].scene!;
+    const plan = samplePlan(s);
+    const scene = plan.sections[0].scene!;
+    const source = Object.fromEntries(
+      modules.map((name) => [
+        name,
+        {
+          js: readFileSync(new URL("../lib/renderer/runtime/" + name + ".js", import.meta.url), "utf8"),
+          css: readFileSync(new URL("../lib/renderer/runtime/" + name + ".css", import.meta.url), "utf8"),
+        },
+      ]),
+    ) as ModuleSource;
+    assert.doesNotThrow(() => checkHTML(buildHTML(plan, source)));
     assert.equal(scene.objects.length, [18, 15, 11, 3][i]);
     assert.ok(!localGap(s.prompt));
   }
