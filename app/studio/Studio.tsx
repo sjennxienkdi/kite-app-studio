@@ -931,7 +931,13 @@ export default function Studio({
               <div className="selected-context" role="status">
                 <span>
                   已选中：
-                  {selectedContext.replace(/^【点选修改】\s*/, "").replace(/\n页面位置 .*/, "")}
+                  {selectedContext
+                    .replace(/^【点选修改】\s*/, "")
+                    .replace(/\n页面位置 .*/, "")
+                    .replace(/选中元素 <button>/, "按钮")
+                    .replace(/选中元素 <h[1-6]>/, "标题")
+                    .replace(/选中元素 <p>/, "段落")
+                    .replace(/选中元素 <[^>]+>/, "页面元素")}
                 </span>
                 <IconButton label="移除选中位置" onClick={() => setSelectedContext("")}>
                   <X size={14} />

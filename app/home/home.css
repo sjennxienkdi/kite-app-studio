@@ -181,7 +181,7 @@
   color: var(--brand);
   background: var(--tint);
 }
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .composer .plan-action {
     width: 36px;
     padding: 0;
