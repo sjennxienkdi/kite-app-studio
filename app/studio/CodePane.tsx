@@ -213,9 +213,10 @@ export default function CodePane(props: Props) {
         ) : (
           <div>
             {onAsk && (
-              <IconButton label="让 AI 检查代码" onClick={onAsk}>
-                <Sparkles />
-              </IconButton>
+              <button className="code-review-action" aria-label="让 AI 检查代码" onClick={onAsk}>
+                <Sparkles size={15} />
+                AI 审查
+              </button>
             )}
             <IconButton
               label="查找代码"

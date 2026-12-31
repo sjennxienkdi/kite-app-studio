@@ -1272,6 +1272,20 @@ export default function Studio({
                   <span>点选编辑</span>
                 </button>
               )}
+              {current?.output.type === "app" &&
+                current.output.plan.sections[0].kind === "scene3d" &&
+                !run && (
+                  <button
+                    className="element-action scene-save-action"
+                    aria-label="保存当前造型为版本"
+                    title="把预览中的部件、关节与视角保存为新版本"
+                    disabled={locked || !readyRevision}
+                    onClick={() => setPanel("capture")}
+                  >
+                    <Box size={16} />
+                    <span>保存造型</span>
+                  </button>
+                )}
               {consoleButton}
               <IconButton
                 label="重新加载预览"

@@ -439,6 +439,11 @@ test("keyboard groups, undo and redo, array edits, multiple poses and light leve
     a.change("键盘倾角", "12");
     a.change("灯光亮度", "72");
     a.click("保存方案 A");
+    assert.equal(JSON.parse(a.localStorage.getItem(sceneKey)!).bookmarkNames.A, "方案 A");
+    a.click("重命名方案 A");
+    a.change("方案名称", "深海蓝评审方案");
+    a.click("保存名称");
+    assert.equal(JSON.parse(a.localStorage.getItem(sceneKey)!).bookmarkNames.A, "深海蓝评审方案");
     a.change("选择部件", "digits");
     a.document.querySelector<HTMLInputElement>(".tint-group input")!.click();
     a.click("配色 #078679");

@@ -861,6 +861,19 @@
   background: #263d5d;
   color: white;
 }
+.file-tabs .code-review-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #b9d4ff;
+  border: 1px solid #49688f;
+  background: #223653;
+  white-space: nowrap;
+}
+.file-tabs .code-review-action:hover {
+  border-color: #7ea9e8;
+  background: #2a4770;
+}
 .file-tabs .icon-btn svg {
   width: 16px;
   height: 16px;

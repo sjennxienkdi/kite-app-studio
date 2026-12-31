@@ -42,6 +42,7 @@ export type SaveStatus = "saving" | "saved" | "error" | "outdated";
 const allowedFiles: Record<string, string> = {
   obj: "model/obj",
   stl: "model/stl",
+  glb: "model/gltf-binary",
   csv: "text/csv",
   tsv: "text/tab-separated-values",
   txt: "text/plain",

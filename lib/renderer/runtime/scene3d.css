@@ -259,10 +259,13 @@
 }
 .scene-slot button:first-child {
   border-radius: 9px 0 0 9px;
-  min-width: 60px;
+  min-width: 76px;
+}
+.scene-slot button:last-child {
+  border-radius: 0 9px 9px 0;
 }
 .scene-slot button + button {
-  border-radius: 0 9px 9px 0;
+  border-radius: 0;
   border-left: 0;
   font-size: 12px;
 }

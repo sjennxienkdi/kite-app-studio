@@ -37,12 +37,14 @@ test("preview and exports share the same triangle mesh", () => {
     pose: Function;
     obj: Function;
     stl: Function;
+    glb: Function;
   };
   const kit = getKit();
   const scene = lamp();
   const meshes = kit.pose(scene.objects, scene.joints, { 灯臂角度: 20, 灯罩俯仰: 10 });
   const obj = kit.obj(meshes) as string;
   const stl = kit.stl(meshes) as ArrayBuffer;
+  const glb = kit.glb(meshes) as ArrayBuffer;
   const vertices = obj.split("\n").filter((line) => line.startsWith("v "));
   const faces = obj.split("\n").filter((line) => line.startsWith("f "));
   assert.ok(vertices.length > 100);
@@ -56,6 +58,24 @@ test("preview and exports share the same triangle mesh", () => {
     ),
   );
   assert.equal(stl.byteLength, 84 + faces.length * 50);
+  const glbView = new DataView(glb);
+  assert.equal(glbView.getUint32(0, true), 0x46546c67);
+  assert.equal(glbView.getUint32(4, true), 2);
+  assert.equal(glbView.getUint32(8, true), glb.byteLength);
+  const jsonLength = glbView.getUint32(12, true);
+  assert.equal(glbView.getUint32(16, true), 0x4e4f534a);
+  const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, jsonLength)));
+  assert.equal(gltf.asset.version, "2.0");
+  assert.ok(gltf.meshes.length >= 1);
+  assert.ok(gltf.materials.length >= 1);
+  assert.ok(gltf.buffers[0].byteLength > 0);
+  assert.ok(gltf.materials.some((m: { pbrMetallicRoughness?: unknown }) => m.pbrMetallicRoughness));
+  for (const accessor of gltf.accessors) {
+    const view = gltf.bufferViews[accessor.bufferView];
+    assert.ok(view.byteOffset % 4 === 0);
+    assert.ok(view.byteOffset + view.byteLength <= gltf.buffers[0].byteLength);
+    assert.ok(accessor.count > 0);
+  }
 });
 
 test("scene documents include the local mesh runtime and no CDN", () => {
@@ -99,6 +119,7 @@ const geometry = new Function(
   bounds: (m: Mesh[]) => unknown;
   obj: (m: Mesh[]) => string;
   stl: (m: Mesh[]) => ArrayBuffer;
+  glb: (m: Mesh[]) => ArrayBuffer;
   frame: (
     m: Mesh[],
     bounds: unknown,
