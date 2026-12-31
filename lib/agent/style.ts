@@ -37,11 +37,19 @@ export function inferLook(prompt: string): Look | undefined {
   if (/复古|文艺|杂志|纸张|奶油|serif|vintage|editorial/i.test(prompt)) return "paper";
 }
 export function stylePlan(plan: Blueprint, prompt: string, choice: StyleChoice) {
+  const finalDesign = prompt.match(/^页面风格采用(.+)$/m)?.[1];
+  if (finalDesign) {
+    plan.look = inferLook(finalDesign) ?? (choice === "auto" ? plan.look : choice);
+    plan.accent = accentIn(finalDesign) ?? accentIn(prompt) ?? plan.accent;
+    return;
+  }
   plan.look = choice === "auto" ? (inferLook(prompt) ?? plan.look) : choice;
   plan.accent = accentIn(prompt) ?? plan.accent;
 }
 
 export function extractTitle(prompt: string) {
+  const confirmed = prompt.match(/\n以确认后的方案为准\n应用名称为「([^\n]{1,60})」\n/);
+  if (confirmed) return confirmed[1].trim();
   const explicit = prompt.match(
     /(?:名(?:字|称)?(?:叫做?|定为|[为是：:])|叫做?|取名(?:为)?|命名(?:为)?|(?:标题|名字|应用名|名称)(?:改成|换成|设为|改为|用|是|为|叫|[：:])|(?:named?|titled?)\s*)\s*[「『《“"'【]?([^」』》”"'】\n，。、：,；;！!]{1,35})/i,
   );

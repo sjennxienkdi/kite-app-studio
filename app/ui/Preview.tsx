@@ -6,6 +6,7 @@ import type { Patch } from "../../lib/domain/protocol";
 import { createWriter, loadSnapshot } from "../state";
 import { Spinner } from "./common";
 import type { StorageState } from "../../lib/domain/blueprint";
+import { pickedElementSchema, type PickedElement } from "../../lib/domain/visual";
 
 interface Props {
   html: string;
@@ -14,10 +15,18 @@ interface Props {
   label: string;
   reload?: number;
   onProblem?: (message: string) => void;
+  onReady?: (ready: boolean) => void;
   onStatus?: (status: SaveStatus) => void;
   onToast?: (text: string) => void;
   beforeSwitch?: RefObject<(() => Promise<void>) | null>;
   frozen?: boolean;
+  visual?: {
+    mode: "pick" | "interact";
+    path?: string;
+    css: string;
+    copy: { path: string; before: string; after: string }[];
+    select: (element: PickedElement | null) => void;
+  };
 }
 export type SaveStatus = "saving" | "saved" | "error" | "outdated";
 const allowedFiles: Record<string, string> = {
@@ -43,10 +52,12 @@ export function Preview({
   label,
   reload = 0,
   onProblem,
+  onReady,
   onStatus,
   onToast,
   beforeSwitch,
   frozen = false,
+  visual,
 }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loading, setLoading] = useState(true);
@@ -55,10 +66,13 @@ export function Preview({
   const [stale, setStale] = useState(false);
   const [saveError, setSaveError] = useState("");
   const retrySave = useRef<() => void>(() => {});
-  const handlers = useRef({ onProblem, onStatus, onToast });
+  const editing = !!visual && !projectId;
+  const syncVisual = useRef<(() => void) | null>(null);
+  const handlers = useRef({ onProblem, onStatus, onToast, onReady, visual });
   useEffect(() => {
-    handlers.current = { onProblem, onStatus, onToast };
-  }, [onProblem, onStatus, onToast]);
+    handlers.current = { onProblem, onStatus, onToast, onReady, visual };
+    if (editing) syncVisual.current?.();
+  }, [onProblem, onStatus, onToast, onReady, visual, editing]);
   useEffect(() => {
     const token = crypto.randomUUID();
     let closed = false,
@@ -89,10 +103,27 @@ export function Preview({
         checkRemote();
       };
     const el = frame.current!;
+    if (editing)
+      syncVisual.current = () => {
+        const current = handlers.current.visual;
+        if (!current || closed) return;
+        el.contentWindow?.postMessage(
+          {
+            type: "visual",
+            kite: token,
+            mode: current.mode,
+            path: current.path,
+            css: current.css,
+            copy: current.copy,
+          },
+          "*",
+        );
+      };
     setStale(false);
     setSaveError("");
     setError("");
     setLoading(true);
+    handlers.current.onReady?.(false);
 
     function flush(keep = false) {
       clearTimeout(timer);
@@ -138,10 +169,21 @@ export function Preview({
       if (closed || ev.source !== el.contentWindow || ev.data?.kite !== token || ev.origin !== "null")
         return;
       const { type, key, value, message, rendered } = ev.data;
+      if (editing && (type === "pick" || type === "unpick")) {
+        const cfg = handlers.current.visual;
+        if (cfg?.mode !== "pick") return;
+        if (type === "unpick") return cfg.select(null);
+        const result = pickedElementSchema.safeParse(ev.data.picked);
+        if (result.success) cfg.select(result.data);
+        else handlers.current.onToast?.("这个位置无法定位，请点选更外层的元素。");
+        return;
+      }
       if (type === "ready") {
         clearTimeout(loadTimer);
+        syncVisual.current?.();
         setLoading(false);
         if (!rendered) handlers.current.onProblem?.("应用没有显示内容，请尝试修复。");
+        else handlers.current.onReady?.(true);
       }
       if (type === "quota") {
         handlers.current.onToast?.("应用数据过大，本次更改未保存。");
@@ -222,7 +264,7 @@ export function Preview({
         if (projectId) writer = createWriter(projectId, seed.version);
         handlers.current.onStatus?.("saved");
         checkRemote();
-        el.srcdoc = wrap(doc, token, seed.state);
+        el.srcdoc = wrap(doc, token, seed.state, false, editing);
         loadTimer = setTimeout(() => {
           if (!closed) {
             setLoading(false);
@@ -238,6 +280,7 @@ export function Preview({
       });
     return () => {
       closed = true;
+      syncVisual.current = null;
       if (beforeSwitch) beforeSwitch.current = null;
       if (dirty) flush(true);
       channel?.close();
@@ -248,7 +291,7 @@ export function Preview({
       window.removeEventListener("pagehide", lastSave);
       window.removeEventListener("beforeunload", closing);
     };
-  }, [html, projectId, reload, attempt, snapshot, beforeSwitch]);
+  }, [html, projectId, reload, attempt, snapshot, beforeSwitch, editing]);
   return (
     <div className="preview-boundary">
       {(stale || saveError) && (

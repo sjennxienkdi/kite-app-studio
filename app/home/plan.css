@@ -1,0 +1,254 @@
+.plan-dialog {
+  width: min(680px, calc(100% - 28px));
+}
+.plan-dialog .modal-head {
+  border-bottom: 1px solid var(--line);
+}
+.plan-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-block: 42px;
+}
+.plan-orb {
+  display: grid;
+  place-items: center;
+  background: #edf4ff;
+  color: var(--brand);
+  border: 1px solid #dfebff;
+  border-radius: 18px;
+  width: 52px;
+  height: 52px;
+}
+.plan-wait h3 {
+  font-size: 18px;
+  margin: 18px 0 6px;
+}
+.plan-wait p {
+  font-size: 14px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.plan-wait small {
+  color: var(--muted);
+  margin-top: 5px;
+}
+.plan-wait > div:last-child {
+  display: flex;
+  gap: 12px;
+  margin-top: 25px;
+}
+.plan-content {
+  padding-block: 17px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.plan-content > * {
+  flex-shrink: 0;
+}
+.plan-content label,
+.plan-content legend,
+.plan-head strong {
+  font-weight: 600;
+}
+.plan-content label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plan-credit,
+.plan-head,
+.plan-item,
+.plan-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plan-credit {
+  color: #2c66cc;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.plan-credit span,
+.plan-foot span,
+.plan-content small,
+.plan-local-note {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.plan-credit span {
+  margin-left: auto;
+}
+.plan-warning {
+  background: #fff7e7;
+  padding: 9px 12px;
+  color: #8b5d18;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.plan-warning button,
+.plan-head button {
+  margin-left: auto;
+  color: var(--brand);
+  font-size: 13px;
+  gap: 3px;
+}
+.plan-original {
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+.plan-original summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.plan-original summary:after {
+  content: "编辑";
+  margin-left: auto;
+  color: var(--brand);
+  font-size: 12px;
+}
+.plan-original[open] summary:after {
+  content: "收起";
+}
+.plan-original summary span {
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plan-original[open] summary span {
+  display: none;
+}
+.plan-original textarea {
+  margin-top: 8px;
+}
+.plan-content input,
+.plan-content textarea {
+  padding: 8px 11px;
+  background: white;
+  border: 1px solid #dfe5ef;
+  border-radius: 9px;
+  width: 100%;
+  line-height: 1.6;
+  font-weight: 400;
+  resize: vertical;
+  font-size: 14px;
+}
+.plan-content input:focus,
+.plan-content textarea:focus {
+  outline: 0;
+  box-shadow: 0 0 0 3px #eaf1ff;
+  border-color: #6996e8;
+}
+.plan-item {
+  margin-top: 7px;
+}
+.plan-item > span {
+  font-size: 12px;
+  width: 21px;
+  height: 21px;
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  color: #3165bd;
+  border-radius: 7px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.plan-item button {
+  width: 30px;
+  flex: none;
+}
+.plan-item button:hover:not(:disabled) {
+  background: #fff2f4;
+  color: var(--danger);
+}
+.plan-content fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.plan-content legend {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.plan-content fieldset button {
+  font-size: 13px;
+  padding: 7px 12px;
+  min-height: 35px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin: 6px 6px 0 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.plan-content fieldset button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: #bbd5ff;
+  color: #1c59cc;
+}
+.plan-foot {
+  border-top: 1px solid var(--line);
+  padding-block: 16px;
+  flex: none;
+}
+.plan-foot > span {
+  margin-right: auto;
+}
+.plan-error {
+  font-size: 13px;
+  color: var(--danger);
+  padding: 10px 24px 6px;
+}
+@media (max-width: 620px) {
+  .plan-dialog .modal-head {
+    padding-block: 11px;
+  }
+  .plan-dialog .modal-body {
+    padding-inline: 16px;
+  }
+  .plan-foot {
+    padding: 12px 14px;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .plan-foot button {
+    font-size: 13px;
+    padding-inline: 11px;
+  }
+  .plan-credit {
+    gap: 6px;
+  }
+  .plan-credit span {
+    margin-left: 0;
+  }
+  .plan-foot span:first-child {
+    font-size: 11px;
+  }
+  .plan-item {
+    gap: 5px;
+  }
+  .plan-item > span {
+    display: none;
+  }
+}
+@media (max-width: 445px) {
+  .plan-foot span:first-child {
+    flex: 1 1 100%;
+  }
+  .plan-foot button {
+    flex: 1;
+  }
+}

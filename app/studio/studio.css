@@ -548,11 +548,14 @@
 }
 .pipeline {
   display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
   margin: auto;
   justify-content: space-between;
   max-width: 400px;
 }
 .pipeline > div {
+  min-width: 56px;
   display: flex;
   flex-direction: column;
   gap: 9px;

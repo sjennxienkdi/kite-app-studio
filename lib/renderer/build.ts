@@ -1,4 +1,5 @@
 import { blueprintSchema, type Art, type Blueprint, type Kind } from "../domain/blueprint";
+import { rulesCSS } from "../domain/visual";
 
 export const modules = ["base", "records", "showcase", "focus", "games"] as const;
 export type ModuleName = (typeof modules)[number];
@@ -46,6 +47,7 @@ export function buildHTML(input: Blueprint, source: ModuleSource): string {
 :root { --accent: ${plan.accent}; --fg: ${ink}; }
 ${combine("css")}
 :root { --fg: ${ink}; }
+${rulesCSS(plan.localStyles ?? [])}
 </style>
 </head>
 <body>

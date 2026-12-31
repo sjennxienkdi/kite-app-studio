@@ -27,13 +27,43 @@ export function stripMeta(raw: string) {
   return stripFence(stripFence(raw).replace(meta, ""));
 }
 const edits = z
-  .array(z.object({ find: z.string().min(1), replace: z.string() }))
+  .array(z.object({ find: z.string().min(1), replace: z.string() }).strict())
   .min(1)
   .max(35);
+// Line delimiters let the model quote JS templates and multiline HTML verbatim.
+// Never fuzzy-match. A partial edit must not be committed on a later failure.
+export function readChanges(raw: string) {
+  const text = stripFence(raw).replace(/\r\n?/g, "\n");
+  if (text.startsWith("[")) return edits.parse(JSON.parse(text));
+  const lines = text.split("\n");
+  const changes = [];
+  let i = 0;
+  function section(end: string) {
+    const start = i;
+    while (i < lines.length && lines[i].trim() !== end) {
+      if (/^(?:<<<<<<< SEARCH|=======|>>>>>>> REPLACE)$/.test(lines[i].trim()))
+        throw Error("代码补丁分隔符顺序错误。");
+      i++;
+    }
+    if (i === lines.length) throw Error("代码补丁不完整。");
+    return lines.slice(start, i++).join("\n");
+  }
+  while (i < lines.length) {
+    const line = lines[i++].trim();
+    if (!line) continue;
+    if (line !== "<<<<<<< SEARCH") throw Error("代码补丁格式错误。");
+    changes.push({ find: section("======="), replace: section(">>>>>>> REPLACE") });
+  }
+  return edits.parse(changes);
+}
 export function applyPatch(before: string, raw: string) {
-  const changes = edits.parse(JSON.parse(stripFence(raw)));
+  const changes = readChanges(raw);
   let next = before;
-  for (const edit of changes) {
+  const crlf = before.includes("\r\n") && !/(^|[^\r])\n/.test(before);
+  for (const change of changes) {
+    const edit = crlf
+      ? { find: change.find.replace(/\r?\n/g, "\r\n"), replace: change.replace.replace(/\r?\n/g, "\r\n") }
+      : change;
     const index = next.indexOf(edit.find);
     if (index < 0 || index !== next.lastIndexOf(edit.find))
       throw new Error("局部修改没有唯一匹配到原代码，请返回完整页面。");
@@ -46,6 +76,7 @@ export function parseDocument(raw: string, previous?: string) {
   const output = stripMeta(raw);
   const patch = output.match(/^<kite-patch>\s*([\s\S]*?)\s*<\/kite-patch>$/i);
   let html: string;
+  if (!patch && /^<kite-patch>/i.test(output)) throw new Error("代码补丁不完整。");
   if (patch) {
     if (!previous) throw new Error("首版必须是完整 HTML。");
     try {
@@ -63,6 +94,7 @@ export function parseDocument(raw: string, previous?: string) {
   const info = metadata(raw);
   const title = html.match(/<title[^>]*>([^<\n]+)<\/title>/i)?.[1]?.trim();
   return {
+    ...(patch ? { changes: readChanges(patch[1]).length } : {}),
     name: (info.name || title || "新应用").slice(0, 48),
     summary:
       info.summary ||

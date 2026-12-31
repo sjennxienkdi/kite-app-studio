@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { blueprintSchema, LIMITS, looks, type StorageState } from "./blueprint";
+import { activitySchema, blueprintSchema, LIMITS, looks, type StorageState } from "./blueprint";
 
 export const idSchema = z.string().uuid();
 const html = z.string().trim().min(1).max(LIMITS.html);
 export const generationSchema = z
   .object({
     model: z.string().min(1).max(180),
-    task: z.enum(["code", "compose"]).optional(),
+    task: z.enum(["code", "compose", "brief"]).optional(),
     prompt: z.string().trim().min(1).max(LIMITS.prompt),
     style: z.enum(["auto", ...looks]),
     previous: html.optional(),
@@ -39,6 +39,7 @@ export const revisionSchema = z
     engine: z.enum(["bge", "lite", "model", "manual", "template", "design", "restore"]),
     modelName: z.string().max(180).optional(),
     notes: z.array(z.string().max(600)).max(8).optional(),
+    activity: z.array(activitySchema).min(1).max(16).optional(),
     output: z.discriminatedUnion("type", [
       z.object({ type: z.literal("app"), plan: blueprintSchema }).strict(),
       z.object({ type: z.literal("code"), html }).strict(),

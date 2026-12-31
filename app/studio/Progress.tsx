@@ -1,6 +1,20 @@
 import { useEffect, useState } from "react";
-import { Check, CodeXml, Circle, NotebookPen, Sparkles, ShieldCheck, Save } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  CodeXml,
+  CircleAlert,
+  CircleStop,
+  NotebookPen,
+  Sparkles,
+  ShieldCheck,
+  Save,
+  Wrench,
+  ListChecks,
+} from "lucide-react";
+import type { Activity } from "../../lib/domain/blueprint";
 import type { Progress } from "./agent";
+import { describeStep, durationLabel } from "./activity";
 import { Spinner } from "../ui/common";
 
 export const stepNames = {
@@ -11,9 +25,70 @@ export const stepNames = {
   check: "启动检查",
   save: "保存版本",
 };
-const order = ["understand", "plan", "code", "check", "save"] as const;
-const labels = ["分析需求", "规划页面", "编写代码", "运行检查", "保存应用"];
-const glyphs = [Sparkles, NotebookPen, CodeXml, ShieldCheck, Save];
+const glyphs = {
+  understand: Sparkles,
+  plan: NotebookPen,
+  code: CodeXml,
+  check: ShieldCheck,
+  save: Save,
+  repair: Wrench,
+};
+export function AgentTimeline({
+  events,
+  mode = "saved",
+}: {
+  events?: Activity[];
+  mode?: "live" | "saved" | "failed" | "stopped";
+}) {
+  const [open, setOpen] = useState(false);
+  if (!events?.length) return null;
+  const live = mode === "live";
+  const elapsed = events.reduce((sum, e) => sum + (e.elapsed ?? 0), 0);
+  return (
+    <section className={"activity " + mode}>
+      <button className="activity-toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <ListChecks size={15} />
+        <span>生成过程</span>
+        <small>
+          {events.length} 步{!live && " · " + durationLabel(elapsed)}
+        </small>
+        <ChevronRight size={14} />
+      </button>
+      {open && (
+        <ol>
+          {events.map((event, i) => {
+            const final = i === events.length - 1;
+            const problem = events[i + 1]?.step === "repair" || (final && mode === "failed");
+            const Stopped = final && mode === "stopped";
+            const Mark = final && live ? Spinner : problem ? CircleAlert : Stopped ? CircleStop : Check;
+            return (
+              <li key={i} className={final && live ? "active" : problem || Stopped ? "warn" : ""}>
+                <span>
+                  <Mark size={12} />
+                </span>
+                <div>
+                  <strong>{stepNames[event.step]}</strong>
+                  <small>
+                    {final && live
+                      ? "进行中"
+                      : Stopped
+                        ? "已停止"
+                        : final && mode === "failed"
+                          ? "未完成"
+                          : event.elapsed !== undefined
+                            ? durationLabel(event.elapsed)
+                            : "已保存"}
+                  </small>
+                  <p>{describeStep(event, events[i + 1])}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
 export function Duration({ start }: { start: number }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -30,15 +105,16 @@ export function Duration({ start }: { start: number }) {
 }
 export function BuildProgress({
   progress: p,
+  events,
   start,
   code,
 }: {
   progress: Progress;
+  events: Activity[];
   start: number;
   code: () => void;
 }) {
-  const at = order.indexOf(p.step === "repair" ? "code" : p.step);
-  const Icon = glyphs[at];
+  const Icon = glyphs[p.step];
   const chars = p.source?.length ?? p.outputSize ?? 0;
   return (
     <div className="building">
@@ -57,15 +133,19 @@ export function BuildProgress({
               : "正在构建你的应用"}
         </h2>
         <p role="status">{p.detail || "准备工作环境"}</p>
-        <div className="pipeline">
-          {order.map((s, i) => (
-            <div key={s} className={i === at ? "active" : i < at ? "done" : ""}>
-              <span>
-                {i < at ? <Check size={15} /> : i === at ? <Spinner size={16} /> : <Circle size={8} />}
-              </span>
-              <small>{labels[i]}</small>
-            </div>
-          ))}
+        <div className="pipeline" aria-label="实际执行步骤">
+          {events.map((e, i) => {
+            const active = i === events.length - 1;
+            const Glyph = active ? Spinner : events[i + 1]?.step === "repair" ? CircleAlert : Check;
+            return (
+              <div key={i} className={active ? "active" : "done"}>
+                <span>
+                  <Glyph size={14} />
+                </span>
+                <small>{stepNames[e.step]}</small>
+              </div>
+            );
+          })}
         </div>
         <div className="build-details">
           <Duration start={start} />

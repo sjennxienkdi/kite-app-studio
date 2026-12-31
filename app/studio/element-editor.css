@@ -1,0 +1,506 @@
+.element-action {
+  height: 32px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #455574;
+  gap: 5px;
+  padding: 0 9px;
+}
+.element-action:hover {
+  background: var(--tint);
+  color: var(--brand);
+}
+.ve-dialog {
+  width: min(1400px, 96vw);
+  max-height: 95dvh;
+}
+.ve-dialog .modal-inner {
+  max-height: 94dvh;
+}
+.ve-dialog .modal-head {
+  padding-block: 14px;
+}
+.ve-dialog .modal-actions {
+  padding-block: 12px 15px;
+  flex: none;
+}
+.ve-dialog .modal-actions > span {
+  font-size: 13px;
+  color: var(--muted);
+  margin-right: auto;
+}
+.ve-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 287px;
+  height: min(75dvh, 840px);
+  min-height: 0;
+  border-block: 1px solid var(--line);
+}
+.ve-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: #f5f7fb;
+}
+.ve-toolbar,
+.ve-mode,
+.ve-compare,
+.ve-inspector header > div,
+.ve-mode button,
+.ve-pins,
+.ve-pins > div,
+.ve-color-row > div,
+.ve-style,
+.ve-style > div,
+.ve-style label,
+.ve-range > span,
+.ve-changes > div:first-child,
+.ve-similar {
+  display: flex;
+  align-items: center;
+}
+.ve-toolbar {
+  justify-content: space-between;
+  padding: 10px 15px;
+  gap: 12px;
+}
+.ve-toolbar > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ve-mode {
+  background: #e8edf5;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+.ve-mode button,
+.ve-compare {
+  padding: 6px 12px;
+  border-radius: 8px;
+  min-height: 30px;
+  font-size: 13px;
+  gap: 5px;
+}
+.ve-mode [aria-pressed="true"] {
+  color: var(--brand);
+  box-shadow: 0 1px 4px #21304c18;
+  background: white;
+  font-weight: 600;
+}
+.ve-compare {
+  color: var(--brand);
+}
+.ve-compare:hover,
+.ve-compare[aria-pressed="true"] {
+  background: #e4ecfc;
+}
+.ve-canvas {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border: 1px solid #dfe5ee;
+  border-radius: 13px;
+  overflow: hidden;
+  margin: 0 14px 14px;
+  background: white;
+}
+.ve-inspector {
+  padding: 20px;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.ve-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 80%;
+  text-align: center;
+  gap: 10px;
+}
+.ve-empty > div {
+  border-radius: 18px;
+  background: #ecf3ff;
+  color: var(--brand);
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+.ve-empty h3 {
+  font-size: 16px;
+}
+.ve-empty p,
+.ve-empty small,
+.ve-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.ve-empty small {
+  font-size: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+.ve-empty small svg {
+  margin-top: 3px;
+}
+.ve-changes {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 15px;
+  margin-bottom: 15px;
+}
+.ve-changes > div:first-child,
+.ve-range > span,
+.ve-style,
+.ve-color-row > div {
+  justify-content: space-between;
+}
+.ve-changes small,
+.ve-range > span > span,
+.ve-color-row span {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ve-pins {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.ve-pins > div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fafbfd;
+  overflow: hidden;
+}
+.ve-pins > div.selected {
+  color: var(--brand);
+  border-color: #b2ccff;
+  background: #edf4ff;
+}
+.ve-pins button {
+  font-size: 12px;
+  padding-inline: 8px 2px;
+  min-height: 28px;
+}
+.ve-pins .icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+.ve-pins .icon-btn svg {
+  width: 13px;
+}
+.ve-selected > div {
+  gap: 8px;
+}
+.ve-selected strong {
+  font-size: 16px;
+}
+.ve-selected code {
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  display: flex;
+  align-items: center;
+  color: #52647e;
+  gap: 4px;
+  padding: 2px 6px;
+  background: #f0f4fa;
+  border-radius: 5px;
+}
+.ve-selected button {
+  font-size: 12px;
+  gap: 4px;
+  color: var(--brand);
+  margin-left: auto;
+}
+.ve-selected p {
+  margin-top: 6px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.ve-similar {
+  gap: 6px;
+  margin-top: 9px;
+  font-size: 13px;
+}
+.ve-similar input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--brand);
+}
+.ve-properties {
+  display: grid;
+  gap: 18px;
+  margin: 20px 0;
+}
+.ve-properties strong,
+.ve-style label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ve-colors {
+  gap: 6px;
+  margin-top: 8px;
+}
+.ve-colors button,
+.ve-colors label {
+  height: 25px;
+  width: 25px;
+  border-radius: 50%;
+  border: 1px solid #22365d23;
+}
+.ve-colors button[aria-pressed="true"] {
+  outline: 2px solid #9db9f1;
+  outline-offset: 2px;
+}
+.ve-colors label {
+  position: relative;
+  background: conic-gradient(#e9a559, #e1da44, #48bd85, #41a8eb, #756fe8, #ef7894, #e9a559);
+  cursor: pointer;
+  overflow: hidden;
+}
+.ve-colors label:before {
+  position: absolute;
+  inset: 5px;
+  border-radius: 100%;
+  background: white;
+  content: "";
+}
+.ve-colors input {
+  height: 100%;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ve-colors label:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.ve-range input {
+  cursor: pointer;
+  width: 100%;
+  margin: 7px 0 0;
+  accent-color: var(--brand);
+}
+.ve-style label {
+  gap: 7px;
+}
+.ve-style select {
+  max-width: 84px;
+  font-size: 13px;
+  font-weight: 400;
+  border: 1px solid #dfe6ee;
+  background: #fff;
+  border-radius: 8px;
+  padding: 6px;
+}
+.ve-style .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+.ve-style .icon-btn svg {
+  width: 16px;
+}
+.ve-style [aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--brand);
+}
+.ve-note {
+  font-size: 12px;
+  display: block;
+}
+.ve-problem {
+  color: #a04034;
+  background: #fff2ef;
+  padding: 9px 20px;
+  font-size: 13px;
+}
+@media (max-width: 1070px) {
+  .element-action span {
+    display: none;
+  }
+  .element-action {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 800px) {
+  .ve-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .ve-dialog .modal-inner {
+    height: 100%;
+    max-height: 100%;
+  }
+  .ve-dialog .modal-head {
+    padding: 10px 16px;
+  }
+  .ve-grid {
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 34dvh);
+    height: auto;
+  }
+  .ve-toolbar > span {
+    display: none;
+  }
+  .ve-toolbar {
+    padding: 7px 9px;
+  }
+  .ve-inspector {
+    padding: 13px 17px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .ve-empty {
+    min-height: 95%;
+    gap: 6px;
+  }
+  .ve-empty > div {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+  .ve-empty svg {
+    width: 22px;
+  }
+  .ve-stage .ve-canvas {
+    margin: 0 8px 8px;
+  }
+  .ve-dialog .modal-actions {
+    padding: 9px 14px calc(9px + env(safe-area-inset-bottom));
+    gap: 5px;
+  }
+  .ve-dialog .modal-actions > span {
+    font-size: 11px;
+  }
+  .ve-dialog .modal-actions button {
+    padding: 8px 10px;
+    font-size: 13px;
+    min-height: 36px;
+  }
+  .ve-properties {
+    margin: 13px 0;
+    gap: 15px;
+  }
+  .ve-colors {
+    max-width: 320px;
+  }
+  .ve-colors button,
+  .ve-colors label {
+    width: 28px;
+    height: 28px;
+  }
+  .ve-changes {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+  }
+  .mobile-action {
+    gap: 13px;
+  }
+  .mobile-action .primary,
+  .mobile-action .secondary {
+    padding: 8px 15px;
+  }
+}
+@media (max-width: 390px) {
+  .mobile-action {
+    gap: 10px;
+    padding-inline: 8px;
+  }
+  .mobile-action button,
+  .mobile-action a {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .mobile-action .primary,
+  .mobile-action .secondary {
+    padding: 7px 9px;
+  }
+}
+
+.ve-copy {
+  font-weight: 600;
+  font-size: 13px;
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.ve-copy input {
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  background: white;
+  border: 1px solid #d8e2ee;
+  border-radius: 8px;
+  font-weight: 400;
+}
+.ve-copy small {
+  color: var(--danger);
+  font-weight: 400;
+}
+@media (max-width: 800px) {
+  body:has(.studio) .toast {
+    bottom: calc(65px + env(safe-area-inset-bottom));
+  }
+}
+
+.ve-ask {
+  margin: 12px 0;
+  display: grid;
+  gap: 7px;
+}
+.ve-ask .ve-ask-open {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #edf4ff;
+  color: #215ed1;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ve-ask .ve-ask-open:hover {
+  background: #e0ecff;
+}
+.ve-ask textarea {
+  width: 100%;
+  border-radius: 9px;
+  border: 1px solid #dfe5ef;
+  resize: vertical;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 9px;
+}
+.ve-ask textarea:focus {
+  outline: 2px solid #b9d3ff;
+}
+.ve-ask .secondary {
+  font-size: 13px;
+  padding: 7px;
+}
+.ve-ask small {
+  color: var(--muted);
+  line-height: 1.6;
+  font-size: 12px;
+}

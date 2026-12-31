@@ -1,17 +1,21 @@
 import { generateStream } from "../api";
 import { loadState } from "../state";
 import { type BuildInput, modelName } from "../ui/Composer";
-import type { Revision, StorageState } from "../../lib/domain/blueprint";
+import type { Activity, Revision, StorageState } from "../../lib/domain/blueprint";
 import { infer } from "../../lib/agent/semantic";
 import { planApp, type PlanResult } from "../../lib/agent/planner";
 import { metadata, checkHTML, parseDocument, stripMeta } from "../../lib/agent/code";
 import { proposal, refine } from "../../lib/agent/compose";
+import { selectedMarker } from "../../lib/domain/visual";
 import { compile } from "../../lib/renderer";
 import { probe } from "../../lib/renderer/sandbox";
 
-export type Step = "understand" | "plan" | "code" | "check" | "repair" | "save";
+export type Step = Activity["step"];
 export type Progress = {
   step: Step;
+  route?: Activity["route"];
+  pages?: number;
+  changes?: number;
   source?: string;
   name?: string;
   summary?: string;
@@ -44,7 +48,10 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
   const seed = previous ? await loadState(projectId) : {};
   const notes: string[] = [];
   signal.throwIfAborted();
-  if ((local || auto) && (!previous || plan)) {
+  const targeted = !!previous && prompt.includes(selectedMarker);
+  if (targeted && local)
+    throw new Error("点选修改交互需要大模型。请切换到智能模式，或用点选编辑直接改文字和样式。");
+  if ((local || auto) && !targeted && (!previous || plan)) {
     update({ step: "understand", detail: "正在分析意图与页面需求" });
     const scores = await infer(prompt, signal);
     if (!scores) notes.push("语义模型加载较慢，本次使用文字匹配选择功能。");
@@ -102,6 +109,13 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
             );
         }
       }
+      if (auto && model && (!useTool || chosen !== "model")) {
+        update({
+          step: "plan",
+          route: useTool ? "fallback" : "custom",
+          detail: useTool ? "切换到端侧组合" : "转入定制编程",
+        });
+      }
       if (useTool) {
         const output = { type: "app" as const, plan: generated.plan };
         const html = compile(output);
@@ -109,6 +123,7 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
           step: "code",
           name: output.plan.name,
           source: html,
+          pages: output.plan.sections.length,
           detail: "已组合 " + output.plan.sections.length + " 个页面，生成单文件应用",
         });
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -139,7 +154,7 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
     const detail =
       attempt === 0
         ? previous
-          ? "正在基于当前版本修改代码"
+          ? "正在定位需要修改的代码"
           : "正在编写应用代码"
         : "启动检查发现问题，正在修复";
     update({ step, detail, source: "" });
@@ -151,12 +166,28 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
         const now = performance.now();
         if (now - lastTime < 120) return;
         lastTime = now;
-        update({ step, detail, ...metadata(chunk), source: stripMeta(chunk), outputSize: chunk.length });
+        const source = stripMeta(chunk);
+        update({
+          step,
+          detail: source.startsWith("<kite-patch>") ? "正在编写局部修改" : detail,
+          ...metadata(chunk),
+          source,
+          outputSize: chunk.length,
+        });
       },
     );
+    update({ step, detail, ...metadata(raw), source: stripMeta(raw), outputSize: raw.length });
     try {
       const parsed = parseDocument(raw, source);
       source = parsed.html;
+      if (parsed.changes)
+        update({
+          step,
+          changes: parsed.changes,
+          detail: "已应用 " + parsed.changes + " 处局部修改",
+          source: stripMeta(raw),
+        });
+      if (before && before.trim() === source.trim()) throw Error("没有检测到新的代码变化。");
       update({
         step: "check",
         name: parsed.name,
@@ -165,7 +196,7 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
         detail: "检查页面结构、脚本语法与启动状态",
       });
       await inspect(source, signal, seed);
-      if (attempt > 0) notes.push("启动检查发现问题，已自动修复并重新运行。");
+      if (attempt > 0) notes.push("首次修改未通过检查，已重新生成并试运行。");
       return {
         name: parsed.name,
         version: {

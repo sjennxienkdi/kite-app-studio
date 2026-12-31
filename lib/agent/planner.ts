@@ -277,8 +277,12 @@ export type PlanInput = {
 export function planApp({ prompt, style, scores, previous, sheet }: PlanInput): PlanResult {
   const notes: string[] = [];
   const title = extractTitle(prompt);
+  // An expanded brief may mention other applications in examples. Keep the
+  // original intent for routing while applying the selected controls below.
+  const request = prompt.split("\n\n以确认后的方案为准\n")[0];
   const baseText =
-    prompt.split(/[，,。；;]?\s*(?:字段|表头|列名|每条记录|自定义字段|columns?:|fields?:)/i)[0] || prompt;
+    request.split(/[，,。；;]?\s*(?:字段|表头|列名|每条记录|自定义字段|columns?:|fields?:)/i)[0] ||
+    request;
   const forceGeneric = !!sheet || /疫苗|接种|电影清单|观影|电影列表|片单/.test(baseText);
   const intent = forceGeneric ? "generic" : route(baseText, scores);
   const replacement = baseText.match(/(?:替换成|改成一个|换成一个)([^，。；;\n]+)/)?.[1];

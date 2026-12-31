@@ -1,7 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
-  ArchiveRestore,
-  Check,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import {
   CircleAlert,
   CircleCheck,
   CircleHelp,
@@ -15,6 +23,7 @@ import {
   MessageSquare,
   Minimize2,
   Monitor,
+  MousePointer2,
   PanelsTopLeft,
   Palette,
   Pencil,
@@ -29,16 +38,41 @@ import { Composer, modelName, type Prefs, type BuildInput } from "../ui/Composer
 import { IconButton, Logo, Modal, Spinner, type Notify } from "../ui/common";
 import { Preview, type SaveStatus } from "../ui/Preview";
 import { loadState } from "../state";
-import { api } from "../api";
-import { latest, type Blueprint, type Project, type Revision } from "../../lib/domain/blueprint";
-import { compile, exportFile, inlineArt } from "../../lib/renderer";
+import { api, APIError } from "../api";
+import {
+  latest,
+  type Activity,
+  type Blueprint,
+  type Output,
+  type Project,
+  type Revision,
+} from "../../lib/domain/blueprint";
+import { activityRecorder } from "./activity";
+import { ReleaseCheck } from "./ReleaseCheck";
+import "./workflow.css";
+import "./element-editor.css";
+import { TaskQueue } from "./TaskQueue";
+import {
+  maxPending,
+  maxFailures,
+  queueReducer,
+  recoverSession,
+  runnable,
+  sessionKey,
+  type Job,
+  type FailureEntry,
+  type SessionDraft,
+} from "./queue";
+import { compile, inlineArt } from "../../lib/renderer";
 import { probe } from "../../lib/renderer/sandbox";
 import { checkHTML } from "../../lib/agent/code";
 import { createRevision, type Progress } from "./agent";
 import { Appearance } from "./Appearance";
-import { BuildProgress, Duration, stepNames } from "./Progress";
+import { AgentTimeline, BuildProgress, Duration, stepNames } from "./Progress";
 import { formatTime, type ProjectChange } from "../home/Projects";
 const CodePane = lazy(() => import("./CodePane"));
+const ElementEditor = lazy(() => import("./ElementEditor").then((m) => ({ default: m.ElementEditor })));
+const HistoryPanel = lazy(() => import("./HistoryPanel"));
 
 type Props = {
   id: string;
@@ -51,8 +85,8 @@ type Props = {
   change?: ProjectChange;
   leaveGuard: RefObject<(() => boolean) | null>;
 };
-type Run = { start: number; input: BuildInput; progress: Progress };
-type Failure = { input: BuildInput; reason: string; stopped: boolean };
+type Run = Job & { start: number; progress: Progress; events: Activity[] };
+type Failure = Job & { reason: string; stopped: boolean; events?: Activity[] };
 const names = {
   bge: "BGE · 端侧生成",
   lite: "本地快速生成",
@@ -70,8 +104,18 @@ function suggestions(revision?: Revision) {
   const { plan } = out,
     primary = plan.sections[0];
   const visual = plan.look === "dark" ? "换成浅色模式" : "换成深色模式";
-  if (primary.kind === "focus") return ["专注改为 45 分钟", "加一个待办清单", "换成海景背景"];
-  if (primary.kind === "ledger") return ["预算设为 3000 元", "添加标签字段", visual];
+  if (primary.kind === "focus")
+    return [
+      primary.options.minutes === 45 ? "专注改为 25 分钟" : "专注改为 45 分钟",
+      plan.sections.some((s) => s.kind === "tasks") ? visual : "加一个待办清单",
+      primary.options.art === "atlas" ? "换成日落背景" : "换成海景背景",
+    ];
+  if (primary.kind === "ledger")
+    return [
+      primary.options.budget === 3000 ? "预算设为 5000 元" : "预算设为 3000 元",
+      primary.fields.some((f) => f.label === "标签") ? "添加支付方式字段" : "添加标签字段",
+      visual,
+    ];
   if (primary.kind === "tasks")
     return [
       primary.view === "board" ? "改成列表布局" : "改成看板布局",
@@ -114,27 +158,45 @@ export default function Studio({
   const [loadError, setLoadError] = useState("");
   const [run, setRun] = useState<Run | null>(null);
   const [failure, setFailure] = useState<Failure>();
-  const [draft, setDraft] = useState("");
+  const [savedDraft] = useState(() => {
+    try {
+      return initial ? null : sessionStorage.getItem(sessionKey(id));
+    } catch {
+      return null;
+    }
+  });
+  const [recovered] = useState(() => recoverSession(savedDraft));
+  const [failures, setFailures] = useState<FailureEntry[]>(recovered.failures ?? []);
+  const [draft, setDraft] = useState(recovered.draft);
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [small, setSmall] = useState(false);
   const [mobileChat, setMobileChat] = useState(false);
   const [mobileUpdate, setMobileUpdate] = useState(false);
+  const [queue, dispatch] = useReducer(queueReducer, {
+    items: recovered.items,
+    paused: !!recovered.items.length,
+  });
+  const [readyRevision, setReadyRevision] = useState<string>();
+  const [runtimeHidden, setRuntimeHidden] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [reload, setReload] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [runtime, setRuntime] = useState("");
-  const [panel, setPanel] = useState<"history" | "name" | "design" | null>(null);
+  const [panel, setPanel] = useState<"history" | "name" | "design" | "elements" | null>(null);
+  const [visualDirty, setVisualDirty] = useState(false);
   const [name, setName] = useState("");
   const [dirty, setDirty] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState("");
-  const [exporting, setExporting] = useState(false);
   const [historyId, setHistoryId] = useState("");
+  const [jumpTo, setJumpTo] = useState("");
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const log = useRef<HTMLDivElement>(null);
   const initialTask = useRef(initial);
   const beforeSwitch = useRef<(() => Promise<void>) | null>(null);
+  const storageWarning = useRef(false);
   const current = project && latest(project);
   const html = useMemo(() => (current ? compile(current.output) : ""), [current]);
   const busy = !!run || saving;
@@ -142,14 +204,40 @@ export default function Studio({
     setProject(p);
     document.title = p.name + " · Kite";
   };
+  function recover(p?: Project) {
+    const { active, failures } = recoverSession(
+      savedDraft,
+      p?.versions.map((v) => v.id),
+    );
+    setFailures(failures ?? []);
+    if (!active) return;
+    const known = failures?.find((f) => f.id === active.id);
+    setFailure({
+      ...active,
+      reason: known?.reason ?? "上次任务未确认保存，已暂停。请核对需求后再生成。",
+      stopped: known?.stopped ?? true,
+      events: known?.events,
+    });
+    setDraft((text) => text || active.input.prompt);
+    setMobileChat(true);
+  }
   const load = async () => {
     setLoading(true);
     setLoadError("");
     try {
       const p = await api.project(id);
-      if (mounted.current) save(p);
+      if (mounted.current) {
+        save(p);
+        recover(p);
+        for (const item of recovered.items) {
+          if (p.versions.some((v) => v.id === item.id)) dispatch({ type: "remove", id: item.id });
+        }
+      }
     } catch (e) {
-      if (mounted.current) setLoadError((e as Error).message);
+      if (mounted.current) {
+        if (e instanceof APIError && e.status === 404 && recovered.first && recovered.active) recover();
+        else setLoadError((e as Error).message);
+      }
     } finally {
       if (mounted.current) setLoading(false);
     }
@@ -157,8 +245,8 @@ export default function Studio({
   const dataPending = status === "error" || status === "saving";
   const outdated = status === "outdated";
   const blocked = dataPending || outdated;
-  const guardLeave = dirty !== null || busy || dataPending;
-  const locked = guardLeave || outdated;
+  const locked = dirty !== null || busy || dataPending || outdated;
+  const guardLeave = dirty !== null || busy || dataPending || visualDirty;
   const canFix = prefs.model !== "local" && prefs.models.length > 0;
   const showPreview = () => {
     setMobileChat(false);
@@ -192,15 +280,17 @@ export default function Studio({
     });
     showPreview();
     setMobileUpdate(true);
+    setReadyRevision(undefined);
     setRuntime("");
+    setRuntimeHidden(false);
     setHistoryId("");
     setPanel(null);
     setDirty(null);
     setEditError("");
     setFailure(undefined);
   }
-  async function build(input: BuildInput) {
-    if (abort.current || saving) return;
+  async function build(input: BuildInput, jobId = crypto.randomUUID() as string, queued = false) {
+    if (abort.current || saving || loading || loadError) return;
     if (blocked) {
       failInfo(outdated ? "请先载入最新数据。" : "请先等待应用数据保存成功。");
       showPreview();
@@ -212,17 +302,24 @@ export default function Studio({
     }
     const ctrl = new AbortController();
     abort.current = ctrl;
+    if (queued) dispatch({ type: "start", id: jobId });
     const start = Date.now();
+    const activity = activityRecorder();
+    const job = { id: jobId, input };
     const update = (progress: Progress) => {
-      if (mounted.current && !ctrl.signal.aborted) setRun({ start, input, progress });
+      if (!mounted.current || ctrl.signal.aborted) return;
+      const events = activity.update(progress);
+      setRun({ start, ...job, progress, events });
+      return events;
     };
     setFailure(undefined);
-    setDraft("");
     setMobileUpdate(false);
     setTab("preview");
-    setMobileChat(false);
+    if (!queued) setMobileChat(false);
     update({ step: "understand", detail: "正在读取需求" });
     try {
+      if (input.model !== "local" && !prefs.models.includes(input.model))
+        throw Error("此模型当前不可用，请重新选择生成方式。");
       const result = await createRevision({
         input,
         previous: current,
@@ -232,16 +329,31 @@ export default function Studio({
         update,
       });
       ctrl.signal.throwIfAborted();
-      update({ step: "save", name: result.name, detail: "保存源码和版本记录" });
-      await commit(result.name, result.version);
+      const events = update({ step: "save", name: result.name, detail: "保存源码和版本记录" });
+      await commit(result.name, { ...result.version, id: jobId, activity: events });
     } catch (e) {
       if (!mounted.current) return;
       const stopped = ctrl.signal.aborted;
-      setFailure({
-        input,
-        reason: stopped ? "已停止生成，已保存的版本不受影响。" : (e as Error).message,
-        stopped,
-      });
+      dispatch({ type: "pause" });
+      const events = activity.finish();
+      const reason = stopped
+        ? "已停止生成，已保存的版本不受影响。"
+        : String((e as Error).message).slice(0, 1600);
+      setFailure({ ...job, events, reason, stopped });
+      setFailures((entries) =>
+        [
+          ...entries.filter((f) => f.id !== job.id),
+          {
+            id: job.id,
+            prompt: input.prompt,
+            model: input.model,
+            time: Date.now(),
+            stopped,
+            reason,
+            events,
+          },
+        ].slice(-maxFailures),
+      );
       setDraft((text) => text || input.prompt);
       setTab("preview");
       if (current) setMobileChat(true);
@@ -250,6 +362,64 @@ export default function Studio({
       abort.current = null;
     }
   }
+  const queueMode = !!run || (!failure && queue.items.length > 0);
+  function enqueue(input: BuildInput) {
+    if (queueMode) {
+      if (queue.items.length >= maxPending) return failInfo("队列已满，请先完成或移除部分需求。");
+      dispatch({ type: "append", job: { input, id: crypto.randomUUID() } });
+      setDraft("");
+      return;
+    }
+    if (busy || blocked || dirty !== null || abort.current) return;
+    setDraft("");
+    void build({ ...input, sheet: failure?.input.sheet });
+  }
+
+  // Take the next job only after React has committed the preceding revision
+  // and the new preview has finished initialising its own storage writer.
+  useEffect(() => {
+    const job = runnable(queue, {
+      revision: current?.id,
+      ready: readyRevision,
+      blocked: blocked || !!runtime || !!loadError || !prefs.model,
+      busy: busy || loading || !!abort.current || !!initialTask.current,
+      editing: dirty !== null || !!panel || publishOpen,
+      failed: !!failure,
+    });
+    if (job && beforeSwitch.current) void build(job.input, job.id, true);
+  });
+  const activeId = run?.id ?? failure?.id;
+  const activeInput = run?.input ?? failure?.input;
+  useEffect(() => {
+    if (loading || loadError || initialTask.current) return;
+    const data: SessionDraft = {
+      draft,
+      items: queue.items,
+      first: !project,
+      active: activeId && activeInput ? { id: activeId, input: activeInput } : undefined,
+      failures: failures.length ? failures : undefined,
+    };
+    try {
+      if (draft || data.active || data.items.length || failures.length)
+        sessionStorage.setItem(sessionKey(id), JSON.stringify(data));
+      else sessionStorage.removeItem(sessionKey(id));
+    } catch {
+      if (!storageWarning.current) failInfo("浏览器无法暂存需求，请在离开前完成队列。");
+      storageWarning.current = true;
+    }
+  }, [activeId, activeInput, draft, queue.items, failures, id, !!project, loading, loadError, failInfo]);
+  function resume() {
+    if (failure) {
+      if (draft === failure.input.prompt) setDraft("");
+      setFailure(undefined);
+    }
+    dispatch({ type: "resume" });
+  }
+  const reportProblem = useCallback((text: string) => {
+    setRuntime(text);
+    setRuntimeHidden(false);
+    dispatch({ type: "pause" });
+  }, []);
 
   // Defer launch to avoid duplicate requests during React's strict-mode mount check.
   useEffect(() => {
@@ -302,32 +472,17 @@ export default function Studio({
       window.confirm(
         dataPending
           ? "应用数据尚未保存，离开可能丢失本次操作。确认离开吗？"
-          : "离开工作台会中止生成或丢弃未保存的源码修改。确认离开吗？",
+          : "离开工作台会中止生成或丢弃未保存的编辑。确认离开吗？",
       );
     return () => {
       leaveGuard.current = null;
     };
   }, [leaveGuard, guardLeave, dataPending]);
   const retry = () => {
-    if (failure && !blocked)
-      void build({
-        ...failure.input,
-        prompt: draft.trim() || failure.input.prompt,
-        model: prefs.model || failure.input.model,
-      });
+    if (!failure || blocked || busy || dirty !== null || !prefs.model) return;
+    if (draft === failure.input.prompt) setDraft("");
+    void build({ ...failure.input, model: prefs.model });
   };
-  async function download() {
-    if (!project || exporting) return;
-    setExporting(true);
-    try {
-      exportFile(await inlineArt(html), project.name + ".html");
-      notify("已导出独立 HTML，不含试用中填写的数据");
-    } catch (e) {
-      failInfo((e as Error).message);
-    } finally {
-      setExporting(false);
-    }
-  }
   async function saveSource() {
     if (dirty === null || busy || !project) return;
     if (blocked) {
@@ -357,6 +512,26 @@ export default function Studio({
     }
   }
   const versions = project?.versions ?? [];
+  async function saveElements(output: Output, titles: string[]) {
+    if (locked || !current || !project) throw Error("请先确认预览数据已保存。");
+    setSaving(true);
+    try {
+      const doc = compile(output);
+      checkHTML(doc);
+      await probe(doc, AbortSignal.timeout(12000), await loadState(id));
+      await commit(project.name, {
+        id: crypto.randomUUID(),
+        created: Date.now(),
+        engine: "design",
+        request: "点选编辑 · " + titles.join("、"),
+        summary: "已将 " + titles.length + " 处局部修改保存为新版本，原有记录继续保留。",
+        output,
+      });
+      notify("点选修改已保存");
+    } finally {
+      setSaving(false);
+    }
+  }
   async function applyDesign(plan: Blueprint) {
     if (!project || locked) return;
     setSaving(true);
@@ -390,6 +565,7 @@ export default function Studio({
         created: Date.now(),
         engine: "restore",
         modelName: undefined,
+        activity: undefined,
         request: "恢复到版本 " + (historyIndex + 1),
         summary: "已恢复旧版代码并保留应用数据，之后的版本仍可以在历史中找到。",
         notes: [],
@@ -406,6 +582,25 @@ export default function Studio({
     setHistoryId(version?.id ?? current?.id ?? "");
     setPanel("history");
   }
+  function jump(v: Revision) {
+    setJumpTo(v.id);
+    setExpanded(false);
+    setMobileChat(true);
+    setPanel(null);
+  }
+  useEffect(() => {
+    if (!jumpTo) return;
+    const el = document.getElementById("exchange-" + jumpTo);
+    const tick = requestAnimationFrame(() => {
+      el?.scrollIntoView({ block: "start", behavior: "instant" });
+      el?.focus({ preventScroll: true });
+    });
+    const end = setTimeout(() => setJumpTo(""), 2500);
+    return () => {
+      cancelAnimationFrame(tick);
+      clearTimeout(end);
+    };
+  }, [jumpTo, panel]);
   function rename() {
     if (!project || locked) return;
     setName(project.name);
@@ -506,13 +701,13 @@ export default function Studio({
           </button>
           <button
             className="primary export"
-            aria-label="导出 HTML"
-            onClick={download}
-            disabled={!project || dirty !== null || exporting}
-            title="导出 HTML"
+            aria-label="导出与发布检查"
+            onClick={() => setPublishOpen(true)}
+            disabled={!project || dirty !== null || busy}
+            title="导出 HTML 与发布前检查"
           >
-            {exporting ? <Spinner size={17} /> : <Download size={16} />}
-            <span>导出 HTML</span>
+            <Download size={16} />
+            <span>导出与检查</span>
           </button>
         </div>
       </header>
@@ -566,9 +761,15 @@ export default function Studio({
           </div>
           <div className="chat-log" ref={log}>
             {versions.map((v, index) => (
-              <div key={v.id} className="exchange">
+              <div
+                key={v.id}
+                id={"exchange-" + v.id}
+                tabIndex={-1}
+                className={"exchange" + (jumpTo === v.id ? " highlighted" : "")}
+              >
                 <div className="prompt-bubble">{v.request}</div>
                 <AgentTitle sub={v.modelName || names[v.engine]} />
+                <AgentTimeline events={v.activity} />
                 <p>{v.summary}</p>
                 {v.notes?.map((note) => (
                   <p className="agent-note" key={note}>
@@ -596,6 +797,36 @@ export default function Studio({
                 </button>
               </div>
             ))}
+            {failures.some((f) => f.id !== failure?.id) && (
+              <details className="past-attempts">
+                <summary>
+                  此前未完成的需求 · {failures.filter((f) => f.id !== failure?.id).length}
+                </summary>
+                {failures
+                  .filter((f) => f.id !== failure?.id)
+                  .slice()
+                  .reverse()
+                  .map((f) => (
+                    <div className="exchange" key={f.id}>
+                      <div className="prompt-bubble">{f.prompt}</div>
+                      <AgentTitle sub={modelName(f.model) + " · " + formatTime(f.time)} />
+                      <AgentTimeline events={f.events} mode={f.stopped ? "stopped" : "failed"} />
+                      <p className="agent-note">{f.reason}</p>
+                      <button
+                        className="retry"
+                        disabled={draft.length + f.prompt.length + (draft ? 1 : 0) > 3000}
+                        onClick={() => {
+                          setDraft((text) => (text ? text + "\n" + f.prompt : f.prompt));
+                          requestAnimationFrame(() => document.getElementById("followup")?.focus());
+                        }}
+                      >
+                        复用这段需求
+                      </button>
+                    </div>
+                  ))}
+                <small>仅保留此标签页最近 {maxFailures} 次未完成记录，复用时不带附件。</small>
+              </details>
+            )}
             {run && (
               <div className="exchange">
                 <div className="prompt-bubble">{run.input.prompt}</div>
@@ -606,6 +837,7 @@ export default function Studio({
                   <Duration start={run.start} />
                 </div>
                 <p className="agent-note">{run.progress.detail}</p>
+                <AgentTimeline events={run.events} mode="live" />
                 {run.progress.source && (
                   <button
                     className="code-progress"
@@ -623,7 +855,8 @@ export default function Studio({
             {failure && (
               <div className="exchange">
                 <div className="prompt-bubble">{failure.input.prompt}</div>
-                <AgentTitle />
+                <AgentTitle sub={modelName(failure.input.model)} />
+                <AgentTimeline events={failure.events} mode={failure.stopped ? "stopped" : "failed"} />
                 <p className="agent-note" role="alert">
                   {failure.reason}
                 </p>
@@ -648,7 +881,7 @@ export default function Studio({
                 </button>
               )
             )}
-            {current && !locked && !failure && (
+            {current && !locked && !failure && !queue.items.length && (
               <div className="suggestions">
                 {suggestions(current).map((t) => (
                   <button
@@ -663,6 +896,31 @@ export default function Studio({
                 ))}
               </div>
             )}
+            <TaskQueue
+              state={queue}
+              dispatch={dispatch}
+              models={prefs.models}
+              resume={resume}
+              canResume={
+                !blocked &&
+                !runtime &&
+                dirty === null &&
+                !!prefs.model &&
+                (!!run || (!!current && current.id === readyRevision))
+              }
+              failed={!!failure && !!current}
+              reason={
+                !current && !run
+                  ? "先完成首版，才能继续修改。"
+                  : runtime
+                    ? "请先修复预览错误或重新加载。"
+                    : failure
+                      ? "可重试原需求，或跳过后执行剩余需求。"
+                      : !run && current && readyRevision !== current.id
+                        ? "等待预览加载完成…"
+                        : undefined
+              }
+            />
             <Composer
               studio
               prefs={{ ...prefs, style: failure?.input.style ?? "auto" }}
@@ -670,16 +928,19 @@ export default function Studio({
               setDraft={setDraft}
               running={!!run}
               onStop={run?.progress.step === "save" ? undefined : () => abort.current?.abort()}
-              onSubmit={(input) => build({ ...input, sheet: failure?.input.sheet })}
+              onSubmit={enqueue}
               placeholder={
                 dirty !== null
                   ? "保存或取消代码编辑后再继续"
-                  : project
-                    ? "告诉 Kite 你还想改什么…"
-                    : "描述你想创建的应用…"
+                  : queueMode
+                    ? "继续输入，按顺序加入队列…"
+                    : project
+                      ? "告诉 Kite 你还想改什么…"
+                      : "描述你想创建的应用…"
               }
               disabled={dirty !== null || saving}
               submitBlocked={blocked}
+              allowQueue={queueMode}
             />
             <div className="footnote">数据保存在本机 · Enter 发送</div>
           </div>
@@ -723,6 +984,18 @@ export default function Studio({
               </IconButton>
             </div>
             <div className="work-controls">
+              {current && (
+                <button
+                  className="element-action"
+                  aria-label="点选编辑"
+                  title="点选编辑"
+                  disabled={locked || !readyRevision}
+                  onClick={() => setPanel("elements")}
+                >
+                  <MousePointer2 size={16} />
+                  <span>点选编辑</span>
+                </button>
+              )}
               <IconButton
                 label="重新加载预览"
                 disabled={!current || blocked || busy}
@@ -766,7 +1039,7 @@ export default function Studio({
               </IconButton>
             </div>
           )}
-          {runtime && (
+          {runtime && !runtimeHidden && (
             <div className="inline-error studio-warning" role="alert">
               <span>预览出错 · {runtime}</span>
               {canFix && (
@@ -780,7 +1053,7 @@ export default function Studio({
                   查看上一版
                 </button>
               )}
-              <IconButton label="关闭提醒" onClick={() => setRuntime("")}>
+              <IconButton label="关闭提醒" onClick={() => setRuntimeHidden(true)}>
                 <X />
               </IconButton>
             </div>
@@ -809,18 +1082,25 @@ export default function Studio({
             <div className={"frame-box" + (small ? " narrow" : "") + (tab === "code" ? " off" : "")}>
               {current ? (
                 <Preview
+                  key={current.id}
                   label="应用预览"
                   projectId={id}
                   html={html}
                   reload={reload}
                   beforeSwitch={beforeSwitch}
                   frozen={saving || run?.progress.step === "save"}
-                  onProblem={setRuntime}
+                  onProblem={reportProblem}
+                  onReady={(ready) => setReadyRevision(ready ? current.id : undefined)}
                   onStatus={setStatus}
                   onToast={failInfo}
                 />
               ) : run ? (
-                <BuildProgress progress={run.progress} start={run.start} code={() => setTab("code")} />
+                <BuildProgress
+                  events={run.events}
+                  progress={run.progress}
+                  start={run.start}
+                  code={() => setTab("code")}
+                />
               ) : (
                 <div className="empty">
                   {failure && (
@@ -872,6 +1152,16 @@ export default function Studio({
             )}
           </div>
           <div className="mobile-action">
+            {current && !run && (
+              <button
+                aria-label="点选编辑"
+                disabled={locked || !readyRevision}
+                onClick={() => setPanel("elements")}
+              >
+                <MousePointer2 size={15} />
+                点选编辑
+              </button>
+            )}
             {run ? (
               <button
                 className="secondary"
@@ -924,6 +1214,78 @@ export default function Studio({
           </form>
         </Modal>
       )}
+      {publishOpen && current && project && (
+        <ReleaseCheck
+          html={html}
+          name={project.name}
+          id={id}
+          number={versions.length}
+          imported={
+            current.output.type === "app"
+              ? current.output.plan.sections.reduce(
+                  (n, s) => n + (s.initialData === "imported" ? s.rows.length : 0),
+                  0,
+                )
+              : 0
+          }
+          runtime={runtime}
+          status={status}
+          notify={notify}
+          onClose={() => setPublishOpen(false)}
+          preview={(mobile) => {
+            setSmall(mobile);
+            showPreview();
+            setPublishOpen(false);
+          }}
+          source={() => {
+            showCode();
+            setRuntimeHidden(false);
+            setPublishOpen(false);
+          }}
+          revise={(text) => {
+            setPublishOpen(false);
+            setMobileChat(true);
+            setDraft((value) => (value ? value + "\n" + text : text));
+            requestAnimationFrame(() => document.getElementById("followup")?.focus());
+          }}
+        />
+      )}
+      {panel === "elements" && current && (
+        <Suspense
+          fallback={
+            <Modal title="点选编辑" onClose={() => setPanel(null)}>
+              <div className="modal-body">
+                <Spinner /> 正在加载编辑工具…
+              </div>
+            </Modal>
+          }
+        >
+          <ElementEditor
+            output={current.output}
+            id={id}
+            html={html}
+            onClose={() => setPanel(null)}
+            canSave={!blocked && dirty === null}
+            onDirty={setVisualDirty}
+            draftSize={draft.length}
+            switchModel={prefs.model === "local"}
+            onAsk={
+              prefs.models.length
+                ? (value) => {
+                    if (prefs.model === "local") prefs.setModel("auto");
+                    setPanel(null);
+                    setExpanded(false);
+                    setMobileChat(true);
+                    setDraft((text) => (text ? text + "\n\n" + value : value));
+                    requestAnimationFrame(() => document.getElementById("followup")?.focus());
+                    notify("已带入选中位置，请确认后发送");
+                  }
+                : undefined
+            }
+            apply={saveElements}
+          />
+        </Suspense>
+      )}
       {panel === "design" && current?.output.type === "app" && (
         <Appearance
           id={id}
@@ -933,41 +1295,26 @@ export default function Studio({
         />
       )}
       {panel === "history" && historyVersion && (
-        <Modal title="版本历史" onClose={() => setPanel(null)} className="version-dialog">
-          <div className="versions-layout">
-            <div className="history-list">
-              {versions
-                .map((v, i) => (
-                  <button
-                    key={v.id}
-                    aria-pressed={v === historyVersion}
-                    onClick={() => setHistoryId(v.id)}
-                  >
-                    <span>
-                      <strong>版本 {i + 1}</strong>
-                      {v === current && <em>当前</em>}
-                      <small>{formatTime(v.created)}</small>
-                    </span>
-                    <span>{v.request}</span>
-                  </button>
-                ))
-                .reverse()}
-            </div>
-            <div className="history-frame">
-              <Preview
-                html={compile(historyVersion.output)}
-                label={"版本 " + (historyIndex + 1) + " 预览"}
-              />
-            </div>
-          </div>
-          <div className="history-foot">
-            <p>历史预览使用初始数据，恢复版本只更新代码。</p>
-            <button className="primary" disabled={historyVersion === current || busy} onClick={restore}>
-              {historyVersion === current ? <Check size={16} /> : <ArchiveRestore size={16} />}
-              {historyVersion === current ? "当前版本" : "恢复为新版本"}
-            </button>
-          </div>
-        </Modal>
+        <Suspense
+          fallback={
+            <Modal title="版本历史" onClose={() => setPanel(null)}>
+              <div className="modal-body">
+                <Spinner /> 正在加载版本…
+              </div>
+            </Modal>
+          }
+        >
+          <HistoryPanel
+            versions={versions}
+            index={historyIndex}
+            choose={setHistoryId}
+            busy={busy}
+            blocked={blocked}
+            close={() => setPanel(null)}
+            restore={restore}
+            jump={jump}
+          />
+        </Suspense>
       )}
     </main>
   );

@@ -14,6 +14,7 @@ import {
 import { checkHTML } from "../lib/agent/code";
 import { LIMITS } from "../lib/domain/blueprint";
 import { askProvider } from "./agent/provider";
+import { generationDeadline } from "./agent/deadline";
 import type { Provider } from "./config";
 import type { StudioStore } from "./store";
 
@@ -66,7 +67,8 @@ async function generate(req: IncomingMessage, res: ServerResponse, config: Provi
   const params = generationSchema.parse(await body(req));
   if (running >= 3) throw new HttpError(429, "同时生成的应用较多，请稍后重试。");
   const abort = new AbortController();
-  const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(200_000)]);
+  const deadline = generationDeadline(abort.signal);
+  const { signal } = deadline;
   res.on("close", () => abort.abort());
   res.writeHead(200, {
     "content-type": "application/x-ndjson; charset=utf-8",
@@ -80,20 +82,27 @@ async function generate(req: IncomingMessage, res: ServerResponse, config: Provi
   };
   running++;
   try {
-    for await (const text of askProvider(config, params, signal)) await emit({ type: "delta", text });
+    for await (const text of askProvider(config, params, signal)) {
+      signal.throwIfAborted();
+      if (text.length) deadline.progress();
+      await emit({ type: "delta", text });
+    }
+    signal.throwIfAborted();
     await emit({ type: "done" });
   } catch (err) {
     if (!abort.signal.aborted)
       await emit({
         type: "error",
         message:
-          err instanceof HttpError
+          deadline.message ||
+          (err instanceof HttpError
             ? err.message
             : signal.aborted
               ? "模型响应超时，之前的版本不受影响。"
-              : "模型服务连接中断，请检查本机服务或切换端侧模式。",
+              : "模型服务连接中断，请检查本机服务或切换端侧模式。"),
       });
   } finally {
+    deadline.dispose();
     running--;
     if (!res.destroyed) res.end();
   }

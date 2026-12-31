@@ -167,6 +167,45 @@
     inset 0 1px #ffffff30,
     0 4px 10px #2465f326;
 }
+.composer .plan-action {
+  margin-left: auto;
+  min-height: 39px;
+  border-radius: 11px;
+  padding: 0 13px;
+  color: #3d5575;
+  font-weight: 500;
+  flex: none;
+}
+.composer .plan-action:hover,
+.composer .plan-action:focus-visible {
+  color: var(--brand);
+  background: var(--tint);
+}
+@media (max-width: 720px) {
+  .composer .plan-action {
+    width: 36px;
+    padding: 0;
+  }
+  .composer .plan-action span {
+    display: none;
+  }
+  .composer .plan-action svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+@media (max-width: 415px) {
+  .hero .composer .generate {
+    padding-inline: 10px;
+    flex: none;
+  }
+  .hero .composer-bottom {
+    gap: 2px;
+  }
+  .composer .plan-action {
+    width: 32px;
+  }
+}
 .composer .generate:hover {
   box-shadow: 0 4px 16px #165af443;
   filter: brightness(1.04);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { visualRuleSchema } from "./visual";
 
 export const kinds = [
   "tasks",
@@ -103,6 +104,7 @@ export const blueprintSchema = z
     accent: z.string().regex(/^#[a-f\d]{6}$/i),
     look: z.enum(looks),
     sections: z.array(sectionSchema).min(1).max(6),
+    localStyles: z.array(visualRuleSchema).max(100).optional(),
   })
   .strict()
   .refine((p) => new Set(p.sections.map((s) => s.id)).size === p.sections.length);
@@ -121,6 +123,19 @@ export interface ImportedData {
 }
 export type Output = { type: "app"; plan: Blueprint } | { type: "code"; html: string };
 export type Engine = "bge" | "lite" | "model" | "manual" | "template" | "restore" | "design";
+export const buildSteps = ["understand", "plan", "code", "check", "repair", "save"] as const;
+// An operational record only. Never persist prompts, model tokens or diagnostics here.
+export const activitySchema = z
+  .object({
+    step: z.enum(buildSteps),
+    elapsed: z.number().int().min(0).max(86_400_000).optional(),
+    chars: z.number().int().min(0).max(2_000_000).optional(),
+    pages: z.number().int().min(1).max(50).optional(),
+    changes: z.number().int().min(1).max(35).optional(),
+    route: z.enum(["fallback", "custom"]).optional(),
+  })
+  .strict();
+export type Activity = z.infer<typeof activitySchema>;
 export interface Revision {
   id: string;
   created: number;
@@ -130,6 +145,7 @@ export interface Revision {
   modelName?: string;
   output: Output;
   notes?: string[];
+  activity?: Activity[];
 }
 export interface Project {
   id: string;

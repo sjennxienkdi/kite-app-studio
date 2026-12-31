@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState, useId, type ChangeEvent, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useId,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   Brush,
   Check,
@@ -13,12 +22,14 @@ import {
   CornerDownLeft,
   Cloud,
   ScanLine,
+  ListChecks,
 } from "lucide-react";
 import { LIMITS, looks, type ImportedData, type StyleChoice } from "../../lib/domain/blueprint";
 import { lookLabels } from "../../lib/agent/style";
 import { readSheet } from "../../lib/agent/import";
 import { warmModel } from "../../lib/agent/semantic";
-import { Dropdown, IconButton } from "./common";
+import { Dropdown, IconButton, Spinner } from "./common";
+const PlanDialog = lazy(() => import("../home/PlanDialog"));
 
 export interface BuildInput {
   prompt: string;
@@ -68,6 +79,7 @@ export function Composer({
   placeholder,
   disabled = false,
   submitBlocked = false,
+  allowQueue = false,
 }: {
   prefs: Prefs;
   draft: string;
@@ -79,6 +91,7 @@ export function Composer({
   placeholder?: string;
   disabled?: boolean;
   submitBlocked?: boolean;
+  allowQueue?: boolean;
 }) {
   const { model, models, setModel, style, setStyle } = prefs;
   const input = useRef<HTMLTextAreaElement>(null);
@@ -88,6 +101,7 @@ export function Composer({
   const [drag, setDrag] = useState(false);
   const helpId = useId();
   const [parsing, setParsing] = useState(false);
+  const [planning, setPlanning] = useState<BuildInput>();
   useEffect(() => {
     if (!input.current || !studio) return;
     input.current.style.height = "auto";
@@ -114,8 +128,8 @@ export function Composer({
       if (file.current) file.current.value = "";
     }
   };
-  function submit() {
-    if (running || disabled || parsing || submitBlocked) return;
+  function submit(plan = false) {
+    if ((running && !allowQueue) || disabled || parsing || submitBlocked) return;
     if (!draft.trim()) {
       setError("先写下想做的应用，或选一个下方的灵感。");
       input.current?.focus();
@@ -126,7 +140,12 @@ export function Composer({
       return;
     }
     setError("");
-    onSubmit({ prompt: draft.trim(), model, style, sheet });
+    const build = { prompt: draft.trim(), model, style, sheet };
+    if (plan) {
+      setPlanning(build);
+      return;
+    }
+    onSubmit(build);
     setSheet(undefined);
   }
   const keydown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -241,13 +260,29 @@ export function Composer({
               />
             )}
           </div>
-          {running ? (
+          {!studio && (
+            <button
+              type="button"
+              className="plan-action"
+              title="先看方案"
+              aria-label="先看方案"
+              onClick={() => submit(true)}
+              disabled={disabled || submitBlocked || parsing || !model || !!planning}
+            >
+              <Suspense fallback={null}>
+                {planning ? <Spinner size={16} /> : <ListChecks size={17} />}
+              </Suspense>
+              <span>先看方案</span>
+            </button>
+          )}
+          {running && (!allowQueue || !draft.trim()) ? (
             <button
               type="button"
               className="stop-btn"
               onClick={onStop}
               disabled={!onStop}
               title="停止生成"
+              aria-label="停止本次生成"
             >
               <CircleStop size={18} />
               停止
@@ -256,14 +291,16 @@ export function Composer({
             <button
               type="button"
               className="primary generate"
-              onClick={submit}
-              disabled={disabled || submitBlocked || parsing || !model || (studio && !draft.trim())}
-              aria-label={studio ? "发送修改需求" : "生成应用"}
+              onClick={() => submit()}
+              disabled={
+                disabled || submitBlocked || parsing || !!planning || !model || (studio && !draft.trim())
+              }
+              aria-label={studio ? (allowQueue ? "加入队列" : "发送修改需求") : "生成应用"}
             >
               {studio ? (
                 <>
                   <CornerDownLeft size={16} />
-                  发送
+                  {allowQueue ? "加入队列" : "发送"}
                 </>
               ) : (
                 <>
@@ -289,6 +326,25 @@ export function Composer({
           </div>
         )}
       </div>
+      {planning && (
+        <Suspense fallback={null}>
+          <PlanDialog
+            input={planning}
+            models={models}
+            close={() => setPlanning(undefined)}
+            accept={(prompt, build) => {
+              setPlanning(undefined);
+              if (build) {
+                onSubmit({ ...planning, prompt });
+                setSheet(undefined);
+              } else {
+                setDraft(prompt);
+                requestAnimationFrame(() => input.current?.focus());
+              }
+            }}
+          />
+        </Suspense>
+      )}
       {error ? (
         <div role="alert" className="composer-error">
           {error}
