@@ -397,3 +397,25 @@ test("weekly board includes real additions and completions across a year boundar
     c.close();
   }
 });
+
+test("3d scene objects, selection, editing and persistence work in the sandbox", () => {
+  const scene = planApp({
+    prompt: "做一个参数化 3D 建模工作台，添加立方体和球体，拖动旋转并导出 OBJ",
+    style: "auto",
+    scores: {},
+  }).plan;
+  const a = mount(scene);
+  try {
+    assert.equal(a.document.querySelectorAll(".scene3d-object").length, 3);
+    a.click("添加球体");
+    assert.equal(a.document.querySelectorAll(".scene3d-object").length, 4);
+    const saved = JSON.parse(a.localStorage.getItem("kite:scene3d:scene3d")!);
+    assert.equal(saved.objects.length, 4);
+    assert.equal(saved.objects.at(-1).type, "sphere");
+    assert.ok(a.document.querySelector('[aria-label="选择新球体"]'));
+    a.click("删除对象");
+    assert.equal(JSON.parse(a.localStorage.getItem("kite:scene3d:scene3d")!).objects.length, 3);
+  } finally {
+    a.close();
+  }
+});

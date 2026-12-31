@@ -36,6 +36,21 @@ const price = (v: number) =>
 
 const cats = ["全部", "效率工具", "生活方式", "展示网站", "趣味互动"];
 function Thumbnail({ kind }: { kind: Kind }) {
+  if (kind === "scene3d")
+    return (
+      <div className="shot scene3d-shot">
+        <div className="shot-nav">
+          <b>形构 · 3D</b>
+          <span>场景工作台</span>
+        </div>
+        <div className="scene3d-mini-stage">
+          <i className="mini-cube" />
+          <i className="mini-sphere" />
+          <i className="mini-cylinder" />
+        </div>
+        <div className="scene3d-mini-caption">参数化建模 · OBJ 导出</div>
+      </div>
+    );
   if (kind === "gallery")
     return (
       <div className="shot ocean">

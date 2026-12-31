@@ -7,7 +7,7 @@
 | 测试文件 | 覆盖重点 |
 | --- | --- |
 | [agent.test.ts](../tests/agent.test.ts) | BGE 权重与索引、首页快捷需求、组合页面、字段与主题解析、CSV、结构化工具选择和源码补丁 |
-| [runtime.test.ts](../tests/runtime.test.ts) | 编译 24 种内置页面，在 jsdom 中启动并检查控件。继续操作任务、看板、计时器、计算器、购物袋、表格筛选和统计。画布上下文使用替身。 |
+| [runtime.test.ts](../tests/runtime.test.ts) | 编译 25 种内置页面，在 jsdom 中启动并检查控件。继续操作任务、看板、计时器、3D 场景、计算器、购物袋、表格筛选和统计。画布上下文使用替身。 |
 | [server.test.ts](../tests/server.test.ts) | SQLite 重开、版本冲突、回收恢复、备份完整性、错误回滚、请求校验、模型流和断流处理 |
 | [state.test.ts](../tests/state.test.ts) | 串行写入、失败合并、操作重试和跨窗口过期写入 |
 | [workflow.test.ts](../tests/workflow.test.ts) | 任务编辑、排序、停止后保留、按新版本取出、刷新去重、流式事件归并及导出提示 |

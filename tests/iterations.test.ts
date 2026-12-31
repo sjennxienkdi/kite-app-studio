@@ -212,7 +212,11 @@ test("failed steps and precise reasons survive a reload without retrying an alre
 });
 
 test("brief recommends only safe defaults and keeps specialist local gaps explicit", async () => {
-  const draft = planApp({ prompt: "手冲咖啡冲煮记录本，记录研磨度和风味评分", scores: {}, style: "auto" }).plan;
+  const draft = planApp({
+    prompt: "手冲咖啡冲煮记录本，记录研磨度和风味评分",
+    scores: {},
+    style: "auto",
+  }).plan;
   const { outlineFromPlan, recommendedAnswers } = await import("../lib/agent/brief");
   const brief = outlineFromPlan(draft, "手冲咖啡冲煮记录本，记录研磨度和风味评分");
   assert.deepEqual(

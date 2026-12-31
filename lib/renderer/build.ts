@@ -1,13 +1,14 @@
 import { blueprintSchema, type Art, type Blueprint, type Kind } from "../domain/blueprint";
 import { rulesCSS } from "../domain/visual";
 
-export const modules = ["base", "records", "weekly", "showcase", "focus", "games"] as const;
+export const modules = ["base", "records", "weekly", "showcase", "focus", "games", "scene3d"] as const;
 export type ModuleName = (typeof modules)[number];
 export type ModuleSource = Record<ModuleName, { js: string; css: string }>;
 export function runtimeFor(kind: Kind): ModuleName {
   if (["landing", "gallery", "shop"].includes(kind)) return "showcase";
   if (kind === "focus") return "focus";
   if (["quiz", "picker", "memory", "drawing", "calculator", "flashcards"].includes(kind)) return "games";
+  if (kind === "scene3d") return "scene3d";
   return "records";
 }
 export function safeJSON(value: unknown, indent = 0) {

@@ -131,6 +131,11 @@
     "手绘电子白板，随手画画",
     "drawing canvas sketch pad"
   ],
+  "scene3d": [
+    "三维建模工作台，添加立方体球体和圆柱体",
+    "3D 产品展示，可以旋转和调整模型",
+    "parameterized 3D scene model viewer"
+  ],
   "generic": [
     "做一个自定义数据表，能添加、编辑和删除记录",
     "表单管理系统，自定义字段，支持搜索筛选和统计",

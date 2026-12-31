@@ -101,6 +101,7 @@ function setFeatures(s: Section, text: string) {
   if (/草地|夏天|插[画绘]|手绘|漫画|灯塔|海岸插画/.test(text)) o.art = "coast";
   if (/沙滩|海洋|大海|帆船|海岛|海景|地中海/.test(text)) o.art = "atlas";
   if (/面包|可颂|牛角包|烘焙/.test(text)) o.art = "bake";
+  if (s.kind === "scene3d") return;
   if (s.view === "special") return;
   for (const [key, re] of Object.entries(featureWords)) {
     const m = re.exec(text);

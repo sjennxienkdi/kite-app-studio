@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, CodeXml, Copy, FileCode2, Save, Search, X, Pencil } from "lucide-react";
+import { Check, CodeXml, Copy, FileCode2, Save, Search, X, Pencil, Sparkles } from "lucide-react";
 import {
   EditorView,
   keymap,
@@ -26,6 +26,7 @@ interface Props {
   onSave: () => void;
   onCopy: () => Promise<void>;
   saving?: boolean;
+  onAsk?: () => void;
 }
 
 const phrases = EditorState.phrases.of({
@@ -88,7 +89,7 @@ const theme = EditorView.theme(
 );
 
 export default function CodePane(props: Props) {
-  const { html, pending, draft, onDraft, onSave, onCopy, saving } = props;
+  const { html, pending, draft, onDraft, onSave, onCopy, saving, onAsk } = props;
   const mount = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef(props);
@@ -211,6 +212,11 @@ export default function CodePane(props: Props) {
           </span>
         ) : (
           <div>
+            {onAsk && (
+              <IconButton label="让 AI 检查代码" onClick={onAsk}>
+                <Sparkles />
+              </IconButton>
+            )}
             <IconButton
               label="查找代码"
               onClick={() => {

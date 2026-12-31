@@ -1403,6 +1403,11 @@ export default function Studio({
                   }}
                   onSave={saveSource}
                   saving={saving}
+                  onAsk={() =>
+                    addFeedback(
+                      "请检查当前应用源码，先指出最可能影响真实交互、数据持久化或手机布局的问题，再给出可验证的修复建议。不要直接修改，等我确认后再处理。",
+                    )
+                  }
                   onCopy={async () => {
                     try {
                       await navigator.clipboard.writeText(await inlineArt(html));

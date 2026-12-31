@@ -345,3 +345,10 @@ test("structural cues do not hijack unrelated tools and metrics do not erase inp
   assert.equal(first("关闭周报", project).options.weekly, false);
   assert.equal(first("做项目管理看板，初始任务为检查接口、确认清单").rows.length, 2);
 });
+
+test("3d requests select the local parametric scene workspace", () => {
+  const app = first("做一个参数化 3D 建模工作台，支持添加立方体、球体和圆柱体，拖动旋转并导出 OBJ");
+  assert.equal(app.kind, "scene3d");
+  assert.equal(app.view, "special");
+  assert.equal(app.title, "立体场景工作台");
+});

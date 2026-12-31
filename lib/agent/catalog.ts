@@ -396,6 +396,16 @@ export const catalog: Record<Kind, Recipe> = {
     accent: "#317f6d",
     view: "special",
   },
+  scene3d: {
+    name: "立体场景工作台",
+    description: "搭建立方体、球体和圆柱体，拖动查看三维布局。",
+    item: "对象",
+    accent: "#3b6eea",
+    look: "dark",
+    view: "special",
+    fields: [title("对象名称")],
+    data: [["主立方体"], ["展示球体"], ["圆柱台座"]],
+  },
   drawing: {
     name: "空白画板",
     description: "拿起画笔，自由涂鸦。",

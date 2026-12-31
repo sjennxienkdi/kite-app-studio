@@ -32,6 +32,7 @@ const signals: Record<Kind, RegExp> = {
     /转盘|随机(抽|选|点|挑|决定)|抽奖|抽签|吃什么|选择困难|帮我选|random (pick|choice)|spin the wheel/i,
   memory: /记忆(游戏|翻牌|配对)|翻牌|翻翻乐|配对游戏|memory (matching|game)/i,
   drawing: /画(板|布)|白板|涂鸦|绘画|画画|drawing|sketch ?pad|paint app/i,
+  scene3d: /3d|三维|建模|立体场景|模型查看器|产品旋转|三维展示|立体展示/i,
   generic: /数据[表库]|表格|字段[：:是为]|信息登记|数据管理|spreadsheet|data table/i,
 };
 

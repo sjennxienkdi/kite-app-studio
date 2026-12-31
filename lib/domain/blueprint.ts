@@ -26,6 +26,7 @@ export const kinds = [
   "picker",
   "memory",
   "drawing",
+  "scene3d",
   "generic",
 ] as const;
 export type Kind = (typeof kinds)[number];

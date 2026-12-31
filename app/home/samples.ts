@@ -68,6 +68,14 @@ export const samples: Sample[] = [
     description: "画笔、橡皮擦、撤销和保存图片",
     prompt: "做一个简约的画板，能调整线条颜色和粗细、撤销、多次绘制、用橡皮擦清除和导出图片。",
   },
+  {
+    kind: "scene3d",
+    name: "形构 · 3D 建模工作台",
+    category: "效率工具",
+    description: "程序化搭建几何体，调整参数并导出 OBJ",
+    prompt:
+      "做一个参数化 3D 建模工作台，支持添加立方体、球体和圆柱体，拖动旋转场景，修改颜色和位置，保存场景并导出 OBJ。",
+  },
 ];
 export const ideas: { icon: string; label: string; text: string }[][] = [
   [
