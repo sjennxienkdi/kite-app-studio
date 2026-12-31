@@ -19,7 +19,9 @@
     "package:local": "npm run build && node scripts/package-local.mjs",
     "format": "prettier --write app lib server tests scripts \"public/model/*.mjs\" vite.config.ts index.html package.json tsconfig.json",
     "format:check": "prettier --check app lib server tests scripts \"public/model/*.mjs\" vite.config.ts index.html package.json tsconfig.json",
-    "test:live": "tsx scripts/live-check.ts"
+    "test:live": "tsx scripts/live-check.ts",
+    "test:live:scene": "tsx scripts/live-scene.ts",
+    "test:live:review": "tsx scripts/live-scene.ts --review"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
