@@ -388,7 +388,14 @@ export function ElementEditor({
                     {current?.text !== undefined && !current.text.trim() && <small>文字不能为空</small>}
                   </label>
                 ) : (
-                  target.label && <p>{target.label}</p>
+                  <>
+                    {target.label && <p>{target.label}</p>}
+                    {target.tag === "button" && (
+                      <small className="ve-note">
+                        含图标或动态内容的按钮暂不支持直接改字，可用「让 AI 改这里」。
+                      </small>
+                    )}
+                  </>
                 )}
                 {target.matches > 1 && (
                   <label className="ve-similar">

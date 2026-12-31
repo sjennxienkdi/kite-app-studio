@@ -545,6 +545,19 @@ kbd {
 .waiting {
   min-height: 100dvh;
 }
+.app-recovery {
+  padding: 28px;
+  text-align: center;
+  gap: 10px;
+}
+.app-recovery h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.app-recovery p {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
 .waiting a {
   color: var(--brand);
 }

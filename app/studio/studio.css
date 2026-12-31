@@ -288,6 +288,31 @@
   flex: none;
   min-width: 0;
 }
+.selected-context {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 14px 7px;
+  padding: 6px 8px 6px 11px;
+  border: 1px solid #cfe0ff;
+  background: #f3f7ff;
+  border-radius: 10px;
+  color: #2a5eaf;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.selected-context span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selected-context .icon-btn {
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  color: #5578ad;
+}
 .footnote {
   text-align: center;
   font-size: 12px;
@@ -408,6 +433,20 @@
 .work-controls .icon-btn svg {
   width: 16px;
   height: 16px;
+}
+.work-controls .element-action {
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid #d7e3fb;
+  border-radius: 9px;
+  color: var(--brand);
+  background: #f7faff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.work-controls .element-action:hover {
+  background: var(--tint);
+  border-color: #a9c4f5;
 }
 .workbody {
   flex: 1;

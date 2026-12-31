@@ -168,6 +168,7 @@ export default function Studio({
   const [recovered] = useState(() => recoverSession(savedDraft));
   const [failures, setFailures] = useState<FailureEntry[]>(recovered.failures ?? []);
   const [draft, setDraft] = useState(recovered.draft);
+  const [selectedContext, setSelectedContext] = useState("");
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [small, setSmall] = useState(false);
   const [mobileChat, setMobileChat] = useState(false);
@@ -364,15 +365,20 @@ export default function Studio({
   }
   const queueMode = !!run || (!failure && queue.items.length > 0);
   function enqueue(input: BuildInput) {
+    const request = selectedContext
+      ? { ...input, prompt: input.prompt + "\n\n" + selectedContext }
+      : input;
     if (queueMode) {
       if (queue.items.length >= maxPending) return failInfo("队列已满，请先完成或移除部分需求。");
-      dispatch({ type: "append", job: { input, id: crypto.randomUUID() } });
+      dispatch({ type: "append", job: { input: request, id: crypto.randomUUID() } });
+      setSelectedContext("");
       setDraft("");
       return;
     }
     if (busy || blocked || dirty !== null || abort.current) return;
+    setSelectedContext("");
     setDraft("");
-    void build({ ...input, sheet: failure?.input.sheet });
+    void build({ ...request, sheet: failure?.input.sheet });
   }
 
   // Take the next job only after React has committed the preceding revision
@@ -921,6 +927,17 @@ export default function Studio({
                         : undefined
               }
             />
+            {selectedContext && (
+              <div className="selected-context" role="status">
+                <span>
+                  已选中：
+                  {selectedContext.replace(/^【点选修改】\s*/, "").replace(/\n页面位置 .*/, "")}
+                </span>
+                <IconButton label="移除选中位置" onClick={() => setSelectedContext("")}>
+                  <X size={14} />
+                </IconButton>
+              </div>
+            )}
             <Composer
               studio
               prefs={{ ...prefs, style: failure?.input.style ?? "auto" }}
@@ -1273,10 +1290,13 @@ export default function Studio({
               prefs.models.length
                 ? (value) => {
                     if (prefs.model === "local") prefs.setModel("auto");
+                    const lines = value.split("\n");
+                    const request = lines.pop() || value;
+                    setSelectedContext(lines.join(" "));
                     setPanel(null);
                     setExpanded(false);
                     setMobileChat(true);
-                    setDraft((text) => (text ? text + "\n\n" + value : value));
+                    setDraft((text) => (text ? text + "\n\n" + request : request));
                     requestAnimationFrame(() => document.getElementById("followup")?.focus());
                     notify("已带入选中位置，请确认后发送");
                   }
