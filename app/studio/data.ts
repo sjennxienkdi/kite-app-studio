@@ -96,6 +96,7 @@ export function readGroups(snapshot: StorageState, output: Output): DataGroup[] 
               angles: "角度",
               camera: "视角",
               brightness: "亮度",
+              effect: "灯效",
               light: "灯光",
               grid: "网格",
               wire: "线框",
@@ -111,6 +112,7 @@ export function readGroups(snapshot: StorageState, output: Output): DataGroup[] 
             {
               ...value.camera,
               brightness: value.brightness,
+              effect: value.effect,
               angles: value.angles,
               light: value.light,
               wire: value.wire,
@@ -123,6 +125,7 @@ export function readGroups(snapshot: StorageState, output: Output): DataGroup[] 
             pitch: "俯仰角",
             zoom: "缩放",
             brightness: "亮度",
+            effect: "灯效",
             angles: "关节角度",
             light: "灯光",
             grid: "网格",

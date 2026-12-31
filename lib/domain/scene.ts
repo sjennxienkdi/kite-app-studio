@@ -30,6 +30,16 @@ export const partSchema = z
     size: xyz(0.01, 400),
     rotation: xyz(-360, 360).default([0, 0, 0]),
     finish: z.enum(["matte", "metal", "light"]).default("matte"),
+    legends: z
+      .array(
+        z
+          .string()
+          .trim()
+          .max(8)
+          .regex(/^[^\u0000-\u001f]*$/),
+      )
+      .max(24)
+      .optional(),
     ratio: z.number().min(0.05).max(1).optional(),
     // One group is one editable part, even when it contains many keycaps.
     repeat: z
@@ -43,6 +53,7 @@ export const jointSchema = z
   .object({
     name: label,
     axis: z.enum(["x", "y", "z"]),
+    driver: z.literal("brightness").optional(),
     pivot: xyz(-500, 500),
     min: z.number().min(-180).max(0),
     max: z.number().min(0).max(180),
@@ -63,6 +74,7 @@ export const poseSchema = z
       .strict(),
     angles: z.record(label, z.number().min(-180).max(180)),
     brightness: z.number().min(25).max(160),
+    effect: z.enum(["steady", "pulse", "spectrum"]).optional(),
     wire: z.boolean(),
     light: z.boolean(),
     grid: z.boolean(),
@@ -87,9 +99,12 @@ export const sceneSchema = z
     if (ids.size !== objects.length) ctx.addIssue({ code: "custom", message: "每个构件需要唯一的 id" });
     if (objects.reduce((n, p) => n + (p.repeat?.count ?? 1), 0) > 192)
       ctx.addIssue({ code: "custom", message: "展开阵列后不能超过 192 个实体" });
-    for (const p of objects)
+    for (const p of objects) {
+      if (p.legends && (p.type !== "keycap" || p.legends.length > (p.repeat?.count ?? 1)))
+        ctx.addIssue({ code: "custom", message: "键帽字的条数不能超过该组的键帽数" });
       if (p.repeat && !["cube", "keycap", "prism"].includes(p.type))
         ctx.addIssue({ code: "custom", message: "仅长方体、键帽和三棱柱支持直线阵列" });
+    }
     if (new Set(joints.map((j) => j.name)).size !== joints.length)
       ctx.addIssue({ code: "custom", message: "每个关节需要唯一名称" });
     for (const j of joints)

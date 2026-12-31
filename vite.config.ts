@@ -15,6 +15,18 @@ export default defineConfig({
     },
   },
   server: {
-    fs: { deny: [".env", ".env.*", "*.pem", "**/.git/**", "**/.kite/**", "**/work/**", "**/server/**"] },
+    watch: { ignored: ["**/work/**", "**/outputs/**", "**/.kite/**"] },
+    fs: {
+      deny: [
+        ".env",
+        ".env.*",
+        "*.pem",
+        "**/.git/**",
+        "**/.kite/**",
+        "**/work/**",
+        "**/outputs/**",
+        "**/server/**",
+      ],
+    },
   },
 });

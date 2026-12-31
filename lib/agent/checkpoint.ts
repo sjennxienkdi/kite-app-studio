@@ -12,11 +12,11 @@ export function captureDesign(original: Blueprint, storage: StorageState) {
   try {
     const raw = JSON.parse(value);
     if (Array.isArray(raw?.objects) && !raw.objects.length) throw new RangeError();
-    const { objects, joints, camera, angles, brightness, wire, light, grid, auto } = raw;
+    const { objects, joints, camera, angles, brightness, effect, wire, light, grid, auto } = raw;
     parsed = sceneSchema.safeParse({
       objects,
       joints,
-      pose: { camera, angles, brightness, wire, light, grid, auto },
+      pose: { camera, angles, brightness, effect, wire, light, grid, auto },
     });
   } catch (e) {
     if (e instanceof RangeError) throw Error("当前场景没有部件，请先添加一个几何体。");

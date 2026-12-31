@@ -435,7 +435,7 @@ test("keyboard groups, undo and redo, array edits, multiple poses and light leve
   try {
     const state = () => JSON.parse(a.localStorage.getItem(sceneKey)!);
     const key = (id: string) => state().objects.find((p: { id: string }) => p.id === id);
-    assert.match(a.document.querySelector(".mesh-count")!.textContent!, /64 实体/);
+    assert.match(a.document.querySelector(".mesh-count")!.textContent!, /79 实体/);
     a.change("键盘倾角", "12");
     a.change("灯光亮度", "72");
     a.click("保存方案 A");
@@ -458,10 +458,10 @@ test("keyboard groups, undo and redo, array edits, multiple poses and light leve
     a.click("重做");
     assert.equal(key("digits").repeat.count, 9);
     a.click("复制部件");
-    assert.equal(state().objects.length, 19);
-    assert.equal(state().joints[0].parts.length, 19);
+    assert.equal(state().objects.length, 24);
+    assert.equal(state().joints.find((j: { name: string }) => j.name === "键盘倾角").parts.length, 24);
     a.click("删除对象");
-    assert.equal(state().joints[0].parts.length, 18);
+    assert.equal(state().joints.find((j: { name: string }) => j.name === "键盘倾角").parts.length, 23);
     a.change("键盘倾角", "20");
     a.click("保存方案 B");
     a.click("切换到方案 A");

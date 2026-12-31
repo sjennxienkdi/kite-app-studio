@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { type Part, type Vec3, type Scene, sceneSchema, jointSchema, partSchema } from "../domain/scene";
+import {
+  type Part,
+  type Vec3,
+  type Scene,
+  sceneSchema,
+  jointSchema,
+  partSchema,
+  poseSchema,
+} from "../domain/scene";
 import { blueprintSchema, type Blueprint, type Section, type StyleChoice } from "../domain/blueprint";
 import { catalog, makeSection } from "./catalog";
 
@@ -186,7 +194,7 @@ export function scenePreset(section: Section, request: string) {
   section.rows = [];
   if (/键盘|键帽|keyboard/i.test(request)) {
     section.title = "栖键 · 机械键盘";
-    section.subtitle = "按组定制键帽颜色，调整倾角和灯光，随时切换两套方案。";
+    section.subtitle = "点选键帽换色，上下拖动右侧旋钮调光。";
     section.scene = keyboard();
   } else if (/台灯|桌灯|阅读灯|desk lamp|弧光/i.test(request)) {
     section.title = "拾光 · 关节桌灯";
@@ -198,13 +206,23 @@ export function scenePreset(section: Section, request: string) {
     section.scene = rocket();
   } else section.scene = simpleScene();
 }
+export const isLightingRequest = (s: string) =>
+  /游戏模式|游戏灯|RGB|调光|灯效|呼吸灯|(?:旋钮|灯带).{0,10}亮度|gaming mode/i.test(s);
+export function isSceneGame(text: string) {
+  const intent = text.replace(
+    /游戏(?:模式|灯效|灯光|灯带|键盘|鼠标|手柄|主机|机箱)|(?:game|gaming)\s*(?:mode|lights?|keyboard|controller|mouse)/gi,
+    "",
+  );
+  return /游戏|跑酷|射击|飞行模拟|赛车|\bgame\b/i.test(intent);
+}
 export function wantsScene(text: string) {
   const request = text.split("\n\n以确认后的方案为准\n")[0];
   return (
-    /(?:\b3d|三维|立体模型|(?:机械键盘|桌灯|台灯).{0,18}(?:模型|关节|俯仰|倾角|定制器)|(?:OBJ|STL).{0,10}模型|参数化建模|立体场景|模型查看器|产品旋转|立体展示|[建搭]模.{0,5}(?:OBJ|STL)|(?:台灯|桌灯|火箭|键盘|望远镜).{0,10}建模)/i.test(
+    /(?:\b3d|三维|立体模型|(?:机械键盘|桌灯|台灯).{0,24}(?:模型|关节|俯仰|倾角|定制器|定制|键帽|灯效|旋钮)|(?:OBJ|STL).{0,10}模型|参数化建模|立体场景|模型查看器|产品旋转|立体展示|[建搭]模.{0,5}(?:OBJ|STL)|(?:台灯|桌灯|火箭|键盘|望远镜).{0,10}建模)/i.test(
       request,
     ) &&
-    !/(?:游戏|跑酷|射击|飞行模拟|粒子特效|地形图|分子结构|数据可视化|柱状图|3d\s*打印报价|赛车|game\b|物理引擎|不(?:要|需要)\s*(?:3D|三维))/i.test(
+    !isSceneGame(request) &&
+    !/(?:粒子特效|地形图|分子结构|数据可视化|柱状图|3d\s*打印报价|物理引擎|不(?:要|需要)\s*(?:3D|三维))/i.test(
       request,
     )
   );
@@ -227,6 +245,7 @@ const responseSchema = z
     add: z.array(partSchema).max(48).optional(),
     remove: z.array(partSchema.shape.id).max(48).optional(),
     joints: z.array(jointSchema).max(5).optional(),
+    pose: poseSchema.partial().optional(),
     accent: z
       .string()
       .regex(/^#[a-f0-9]{6}$/i)
@@ -242,7 +261,7 @@ export function sceneRequest(plan?: Blueprint) {
     description: s.subtitle,
     accent: plan.accent,
     look: plan.look,
-    ...(s.scene ?? simpleScene()),
+    ...sceneSchema.parse(s.scene ?? simpleScene()),
   });
 }
 export function composeScene(raw: string, style: StyleChoice, previous?: Blueprint) {
@@ -276,7 +295,10 @@ export function composeScene(raw: string, style: StyleChoice, previous?: Bluepri
       .map((o) => {
         const updated = { ...o, ...edits.find((m) => m.id === o.id) };
         if (updated.repeat === null) delete updated.repeat;
-        return updated;
+        if (updated.type !== "keycap") delete updated.legends;
+        if (updated.legends && !edits.some((e) => e.id === o.id && e.legends))
+          updated.legends = updated.legends.slice(0, updated.repeat?.count ?? 1);
+        return partSchema.parse(updated);
       }),
     ...(data.add ?? []),
   ];
@@ -289,14 +311,8 @@ export function composeScene(raw: string, style: StyleChoice, previous?: Bluepri
           .filter((j) => j.parts.length));
   if (previous && objects.length > Math.max(48, base.objects.length))
     throw Error("模型新增部件时，场景不能超过 48 组。");
-  const pose = base.pose
-    ? {
-        ...base.pose,
-        angles: Object.fromEntries(
-          joints.map((j) => [j.name, Math.max(j.min, Math.min(j.max, base.pose?.angles[j.name] ?? 0))]),
-        ),
-      }
-    : undefined;
+  const pose =
+    base.pose || data.pose ? mergePose({ objects, joints, pose: base.pose }, data.pose) : undefined;
   const scene = sceneSchema.parse({ objects, joints, ...(pose ? { pose } : {}) });
   const name = data.title ?? old?.title ?? "三维造型工坊";
   const plan = blueprintSchema.parse({
@@ -327,8 +343,29 @@ export function composeScene(raw: string, style: StyleChoice, previous?: Bluepri
       scene.objects.length +
       " 个部件" +
       (scene.joints.length ? "和 " + scene.joints.length + " 个可调关节" : "") +
-      "。点击模型改参数，拖动可环视，支持导出 OBJ 和 STL。",
+      "。点选部件改参数，拖动可环视。导出 GLB 可保留材质，JSON 可继续编辑。",
   };
+}
+
+export function mergePose(scene: Scene, update: Partial<NonNullable<Scene["pose"]>> = {}) {
+  const prev = scene.pose;
+  const isBoard = scene.objects.some((p) => p.type === "keycap");
+  return poseSchema.parse({
+    camera: isBoard ? { yaw: 13, pitch: 51, zoom: 1 } : { yaw: 24, pitch: 16, zoom: 1 },
+    light: true,
+    brightness: 100,
+    grid: true,
+    wire: false,
+    auto: false,
+    ...prev,
+    ...update,
+    angles: {
+      ...Object.fromEntries(
+        scene.joints.map((j) => [j.name, Math.max(j.min, Math.min(j.max, prev?.angles[j.name] ?? 0))]),
+      ),
+      ...update.angles,
+    },
+  });
 }
 
 // A compact 60% board. Key groups stay editable as rows instead of 60
@@ -340,19 +377,72 @@ export function keyboard(): Scene {
     orange = "#f78140",
     mint = "#49c6b0";
   const objects: Part[] = [
-    part("tray", "铝合金外壳", "cube", navy, [0, 0.34, 0], [15.6, 0.55, 5.6], [0, 0, 0], "metal"),
+    part("tray", "铝合金外壳", "cube", navy, [0.73, 0.34, 0], [17.06, 0.55, 5.6], [0, 0, 0], "metal"),
     part("plate", "定位板", "cube", "#141e32", [0, 0.644, 0], [15.14, 0.09, 5.18]),
     part(
       "strip",
       "前缘灯带",
       "cube",
       "#fbd79e",
-      [0, 0.415, 2.813],
-      [14.9, 0.06, 0.042],
+      [0.73, 0.415, 2.813],
+      [16.4, 0.075, 0.042],
       [0, 0, 0],
       "light",
     ),
   ];
+  objects.push(
+    part(
+      "dialring",
+      "旋钮光圈",
+      "cylinder",
+      mint,
+      [8.39, 0.645, -1.76],
+      [1.32, 0.1, 1.32],
+      [0, 0, 0],
+      "light",
+    ),
+    part(
+      "dial",
+      "调光旋钮",
+      "cylinder",
+      slate,
+      [8.39, 0.91, -1.76],
+      [1.15, 0.49, 1.15],
+      [0, 0, 0],
+      "metal",
+    ),
+    part("marker", "亮度指针", "cube", pearl, [8.39, 1.17, -2.095], [0.078, 0.035, 0.35]),
+    part("rail", "侧边灯槽", "cube", "#141e32", [8.39, 0.634, 0.82], [0.46, 0.06, 3.2]),
+    {
+      ...part(
+        "ticks",
+        "右侧灯阵",
+        "cube",
+        mint,
+        [8.39, 0.684, -0.58],
+        [0.28, 0.045, 0.115],
+        [0, 0, 0],
+        "light",
+      ),
+      repeat: { count: 11, step: [0, 0, 0.28] },
+    },
+  );
+  const legends: Record<string, string[]> = {
+    escape: ["Esc"],
+    digits: [..."1234567890-="],
+    backspace: ["Back"],
+    tab: ["Tab"],
+    alpha1: [..."QWERTYUIOP[]"],
+    slash: ["\\"],
+    caps: ["Caps"],
+    alpha2: [..."ASDFGHJKL;'"],
+    enter: ["Enter"],
+    shiftL: ["Shift"],
+    alpha3: [..."ZXCVBNM,./"],
+    shiftR: ["Shift"],
+    modL: ["Ctrl", "Fn", "Alt"],
+    modR: ["Alt", "Fn", "Menu", "Ctrl"],
+  };
   const row = (
     id: string,
     name: string,
@@ -374,6 +464,7 @@ export function keyboard(): Scene {
       0.77,
     );
     if (count > 1) key.repeat = { count, step: [width, 0, 0] };
+    if (legends[id]) key.legends = legends[id];
     objects.push(key);
   };
   row("escape", "退出键", 0, 0, 1, orange);
@@ -394,6 +485,15 @@ export function keyboard(): Scene {
   return {
     objects,
     joints: [
+      {
+        name: "旋钮调光",
+        axis: "y",
+        driver: "brightness",
+        pivot: [8.39, 0.91, -1.76],
+        min: -138,
+        max: 138,
+        parts: ["dial", "marker"],
+      },
       {
         name: "键盘倾角",
         axis: "x",

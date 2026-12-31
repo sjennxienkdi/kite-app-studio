@@ -7,7 +7,7 @@ const html = z.string().trim().min(1).max(LIMITS.html);
 export const generationSchema = z
   .object({
     model: z.string().min(1).max(180),
-    task: z.enum(["code", "compose", "brief", "scene", "review"]).optional(),
+    task: z.enum(["code", "compose", "brief", "scene", "review", "explain"]).optional(),
     prompt: z.string().trim().min(1).max(LIMITS.prompt),
     style: z.enum(["auto", ...looks]),
     previous: html.optional(),

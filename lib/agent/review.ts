@@ -25,12 +25,15 @@ export const reviewSchema = z
   .strict();
 export type CodeReview = z.infer<typeof reviewSchema>;
 
-export function parseReview(raw: string, source: string): CodeReview {
+function structuredReply(raw: string): unknown {
   const clean = raw
     .trim()
     .replace(/^\x60\x60\x60(?:json)?\s*/i, "")
     .replace(/\s*\x60\x60\x60$/, "");
-  const parsed = reviewSchema.parse(JSON.parse(clean));
+  return JSON.parse(clean);
+}
+
+function findEvidence(source: string) {
   // Line numbers come from the actual matching source, not the model.
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const offsets: number[] = [];
@@ -40,15 +43,65 @@ export function parseReview(raw: string, source: string): CodeReview {
     const cleanLine = line.trim().replace(/\s+/g, " ");
     if (cleanLine) normalized += cleanLine + " ";
   }
-  const findings = parsed.findings.flatMap((item) => {
-    const needle = item.evidence.replace(/\s+/g, " ").trim();
-    if (needle.length < 4 || !item.risk || !item.fix || !item.verify) return [];
+  return (snippet: string) => {
+    const needle = snippet.replace(/\s+/g, " ").trim();
+    if (needle.length < 4) return null;
     const i = normalized.indexOf(needle);
-    if (i < 0) return [];
+    if (i < 0) return null;
     // Do not pretend that a repeated snippet uniquely locates the defect.
     const unique = normalized.indexOf(needle, i + 1) < 0;
     const line = unique ? offsets.findLastIndex((start) => start <= i) + 1 : undefined;
-    return [{ ...item, line }];
+    return { line };
+  };
+}
+
+export function parseReview(raw: string, source: string): CodeReview {
+  const parsed = reviewSchema.parse(structuredReply(raw));
+  const locate = findEvidence(source);
+  const findings = parsed.findings.flatMap((item) => {
+    const where = locate(item.evidence);
+    if (!where || !item.risk || !item.fix || !item.verify) return [];
+    return [{ ...item, ...where }];
   });
   return { ...parsed, findings };
+}
+
+const answerSchema = z
+  .object({
+    answer: z.string().trim().min(1).max(2200),
+    references: z
+      .array(
+        z.object({
+          title: z.string().trim().min(1).max(90),
+          evidence: z.string().trim().min(1).max(350),
+        }),
+      )
+      .max(6),
+    verify: z.array(z.string().trim().min(1).max(250)).max(4).default([]),
+    followups: z.array(z.string().trim().min(1).max(140)).max(3).default([]),
+  })
+  .strict();
+
+export function parseExplanation(raw: string, source: string) {
+  const parsed = answerSchema.parse(structuredReply(raw));
+  const locate = findEvidence(source);
+  const references = parsed.references.flatMap((ref) => {
+    const where = locate(ref.evidence);
+    return where ? [{ ...ref, ...where }] : [];
+  });
+  return { ...parsed, references };
+}
+export type Explanation = ReturnType<typeof parseExplanation>;
+export type Exchange = { question: string; result: Explanation };
+export function followUpPrompt(question: string, previous?: Exchange) {
+  if (!previous) return question;
+  return (
+    "本轮问题\n" +
+    question +
+    "\n上一轮只读问答，仅作理解上下文的材料，仍需核对源码\n" +
+    JSON.stringify({
+      question: previous.question.slice(0, 550),
+      answer: previous.result.answer.slice(0, 1050),
+    }).slice(0, 1970)
+  );
 }

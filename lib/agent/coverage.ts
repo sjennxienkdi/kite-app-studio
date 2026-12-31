@@ -1,3 +1,4 @@
+import { isSceneGame } from "./scene";
 // Explicit capability gaps only. Never use a low similarity score alone
 // to change engines or send the prompt away from the device.
 export function localGap(prompt: string) {
@@ -13,7 +14,7 @@ export function localGap(prompt: string) {
   )
     return "当前应用只在本机运行，联网、鉴权或多人同步只能做交互演示。";
   if (/(?:3d|三维|立体模型|参数化建模)/i.test(positive)) {
-    if (/游戏|跑酷|赛车|地形|物理引擎|数据可视化|柱状图|打印报价|分子结构/i.test(positive))
+    if (isSceneGame(positive) || /地形|物理引擎|数据可视化|柱状图|打印报价|分子结构/i.test(positive))
       return "离线模板无法实现这种三维交互，建议改用智能模式定制应用。";
     if (
       !/台灯|桌灯|阅读灯|火箭|机械键盘|键帽|keyboard|rocket|desk lamp|建模工作台|搭建工具|几何体|方块|球体|立方体|建模工具|自由搭建/i.test(

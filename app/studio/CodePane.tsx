@@ -27,6 +27,8 @@ interface Props {
   onCopy: () => Promise<void>;
   saving?: boolean;
   onAsk?: () => void;
+  citation?: { line: number };
+  onLocated?: () => void;
 }
 
 const phrases = EditorState.phrases.of({
@@ -193,6 +195,18 @@ export default function CodePane(props: Props) {
       effects: EditorView.scrollIntoView(pending ? code.length : 0, { y: pending ? "end" : "start" }),
     });
   }, [code, pending]);
+  useLayoutEffect(() => {
+    const editor = view.current;
+    if (!editor || !props.citation || pending || editing) return;
+    const doc = editor.state.doc;
+    const { from, to } = doc.line(Math.min(doc.lines, Math.max(1, props.citation.line)));
+    editor.dispatch({
+      selection: { anchor: from, head: to },
+      effects: EditorView.scrollIntoView(from, { y: "center" }),
+    });
+    editor.focus();
+    callbacks.current.onLocated?.();
+  }, [props.citation, pending, editing]);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1600);
@@ -213,7 +227,12 @@ export default function CodePane(props: Props) {
         ) : (
           <div>
             {onAsk && (
-              <button className="code-review-action" aria-label="让 AI 检查代码" onClick={onAsk}>
+              <button
+                className="code-review-action"
+                aria-label="让 AI 检查代码"
+                title="代码审查与只读问答"
+                onClick={onAsk}
+              >
                 <Sparkles size={15} />
                 AI 审查
               </button>

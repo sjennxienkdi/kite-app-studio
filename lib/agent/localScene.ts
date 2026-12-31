@@ -1,6 +1,6 @@
 import type { Part, Scene } from "../domain/scene";
 import { accentIn } from "./style";
-import { scenePreset } from "./scene";
+import { mergePose, scenePreset } from "./scene";
 import type { Section } from "../domain/blueprint";
 
 const shapes: [RegExp, Part["type"], string][] = [
@@ -66,6 +66,28 @@ export function editOfflineScene(section: Section, request: string, initial: boo
   for (const line of request.split(/[，。；;,\n]/)) {
     if (!line.trim()) continue;
     if (/(?:不要|无需|不需要|不改|保留|不变|不动)/.test(line)) continue;
+    const brightness = /亮度\D{0,6}(\d{1,3})\s*%?/.exec(line);
+    const effect = /常亮|关闭(?:游戏模式|灯效)/.test(line)
+      ? "steady"
+      : /呼吸灯|呼吸模式/.test(line)
+        ? "pulse"
+        : /游戏模式|彩虹|流光|RGB/i.test(line)
+          ? "spectrum"
+          : undefined;
+    if (brightness || effect) {
+      if (effect && !scene.objects.some((p) => p.finish === "light"))
+        throw Error("请先将一个部件设为发光材质，再开启灯效。");
+      if (brightness && (+brightness[1] < 25 || +brightness[1] > 160))
+        throw Error("灯光亮度范围为 25% 至 160%。");
+      scene.pose = mergePose(scene, {
+        light: true,
+        ...(effect ? { effect } : {}),
+        ...(brightness ? { brightness: +brightness[1] } : {}),
+      });
+      if (effect)
+        changes.push("切换为" + { pulse: "呼吸", spectrum: "流光", steady: "常亮" }[effect] + "灯效");
+      if (brightness) changes.push("调整亮度至 " + brightness[1] + "%");
+    }
     const finish: Part["finish"] | undefined = /金属/.test(line)
       ? "metal"
       : /哑光/.test(line)

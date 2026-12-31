@@ -15,9 +15,9 @@ export const sceneSamples = [
     key: "keyboard",
     label: "机械键盘",
     name: "栖键 · 3D 机械键盘",
-    description: "定制 61 键配色、倾角与灯光，保存两套方案",
+    description: "定制 61 键配色、旋钮调光，导出带材质的 GLB",
     prompt:
-      "做一个可交互的 3D 机械键盘定制器，61 个键帽按组排列，能调倾角、灯光和配色，保存两套方案，导出 OBJ 和 STL。",
+      "做一个可交互的 3D 机械键盘定制器，61 个键帽按组排列，显示键帽字，能调倾角、旋钮亮度、灯效和配色，保存两套方案，导出 GLB、OBJ、STL 和 JSON。",
   },
   {
     key: "lamp",

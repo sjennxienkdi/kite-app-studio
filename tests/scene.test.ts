@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lamp, composeScene, keyboard, rocket, simpleScene } from "../lib/agent/scene";
+import { lamp, composeScene, keyboard, rocket, simpleScene, wantsScene } from "../lib/agent/scene";
 import { generateScene, sceneRoute } from "../lib/agent/modelScene";
 import { sceneSchema, shapeTypes, type Vec3, type Part } from "../lib/domain/scene";
 import { makeSection } from "../lib/agent/catalog";
@@ -102,6 +102,8 @@ test("scene documents include the local mesh runtime and no CDN", () => {
 
 type Mesh = {
   object: Part;
+  label?: string;
+  print?: { center: Vec3; uv: (number[] | null)[] };
   vertices: Vec3[];
   faces: Vec3[];
   slot: number;
@@ -115,6 +117,7 @@ const geometry = new Function(
     parts: Part[],
     joints?: ReturnType<typeof lamp>["joints"],
     angles?: Record<string, number>,
+    brightness?: number,
   ) => Mesh[];
   bounds: (m: Mesh[]) => unknown;
   obj: (m: Mesh[]) => string;
@@ -129,7 +132,7 @@ const geometry = new Function(
     pixels: Uint8ClampedArray,
     selected: number,
     options: object,
-  ) => { ids: Uint8Array };
+  ) => { ids: Uint8Array; lightColors: Map<Mesh, number[]>; project: (v: Vec3) => Vec3 };
 };
 
 test("all eight solids have a closed, consistently oriented mesh and positive volume", () => {
@@ -202,7 +205,7 @@ test("the depth buffer selects the nearest object independently of draw order an
 test("mechanical keyboard contains 61 physical caps, all follow the hinge; STL and OBJ transform the same points", () => {
   const scene = sceneSchema.parse(keyboard());
   const flat = geometry.pose(scene.objects, scene.joints);
-  assert.equal(flat.length, 64);
+  assert.equal(flat.length, 79);
   assert.equal(flat.filter((m) => m.object.type === "keycap").length, 61);
   const tilted = geometry.pose(scene.objects, scene.joints, { 键盘倾角: 15 });
   const indices = tilted.filter((m) => m.object.id.startsWith("digits_"));
@@ -376,7 +379,7 @@ test("sample routes are read-only plans and compile all four real assemblies", (
       ]),
     ) as ModuleSource;
     assert.doesNotThrow(() => checkHTML(buildHTML(plan, source)));
-    assert.equal(scene.objects.length, [18, 15, 11, 3][i]);
+    assert.equal(scene.objects.length, [23, 15, 11, 3][i]);
     assert.ok(!localGap(s.prompt));
   }
 });
@@ -399,6 +402,20 @@ test("device scenes apply targeted edits without changing the host accent; unsup
   assert.match(localGap("三维反射式天文望远镜"), /智能/);
   assert.match(localGap("做一个3D跑酷游戏"), /离线/);
   assert.notEqual(make("做一个3D跑酷游戏").sections[0].kind, "scene3d");
+});
+
+test("lighting language stays in the scene editor while real games route to code", () => {
+  assert.equal(wantsScene("做一个机械键盘，支持游戏模式流光灯效和旋钮调亮度"), true);
+  const board = planApp({ style: "auto", prompt: "做一个机械键盘定制器", scores: {} }).plan;
+  assert.equal(sceneRoute("增加游戏模式流光灯效和旋钮调光", board), "scene");
+  assert.equal(sceneRoute("把它改成一个 3D 跑酷游戏", board), "code");
+  const changed = composeScene(
+    JSON.stringify({ pose: { effect: "spectrum", brightness: 82, angles: { 键盘倾角: 10 } } }),
+    "auto",
+    board,
+  );
+  assert.equal(changed?.plan.sections[0].scene?.pose?.effect, "spectrum");
+  assert.equal(changed?.plan.sections[0].scene?.pose?.brightness, 82);
 });
 test("promoting a saved scene into a version includes pose but never bookmarks or unrelated state", () => {
   const plan = samplePlan(sceneSamples[0]);

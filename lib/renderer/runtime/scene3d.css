@@ -83,6 +83,20 @@
   font-size: 16px;
   letter-spacing: -0.25px;
 }
+/* Selecting a cap adds fields. Keep the canvas position and scale stable
+   while the inspector scrolls independently on larger workspaces. */
+@media (min-width: 681px) {
+  .mesh-side {
+    contain: size;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+  .mesh-stage {
+    min-height: clamp(347px, calc(100dvh - 340px), 710px);
+  }
+}
 .inline-tools button,
 .mesh-footer button {
   font-size: 12px;
@@ -404,4 +418,208 @@
 }
 .part-fields .mesh-array input[type="number"] {
   padding: 6px 5px;
+}
+
+/* Keep saved variants and export choices close to the model, even on phones. */
+.scene-files {
+  position: relative;
+  align-items: stretch;
+}
+.saved-pocket summary {
+  cursor: pointer;
+  list-style: none;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-weight: 600;
+  min-height: 33px;
+  padding: 6px 11px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.saved-pocket summary::-webkit-details-marker {
+  display: none;
+}
+.saved-pocket summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg) translateY(-2px);
+}
+.saved-pocket[open] summary {
+  color: var(--color);
+  border-color: var(--color);
+}
+.saved-pocket .mesh-saves {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(362px, 89vw);
+  z-index: 20;
+  box-shadow: 0 18px 45px #0003;
+  display: grid;
+  gap: 14px;
+}
+.saved-pocket .mesh-save-caption {
+  display: grid;
+  gap: 4px;
+}
+.saved-pocket .scene-slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.scene-files .scene-slot button:first-child {
+  max-width: none;
+  flex: 1;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.scene-slot .saved-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.scene-files .scene-slot button + button {
+  flex: 0 0 auto;
+}
+.scene-files .scene-slot button:last-child {
+  border-radius: 0 9px 9px 0;
+}
+.scene3d .swatch-strip {
+  width: 41px;
+  height: 15px;
+  overflow: hidden;
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid #81869855;
+  border-radius: 5px;
+}
+.scene3d .swatch-strip i {
+  flex: 1;
+  height: 100%;
+  width: auto;
+  border: 0;
+  border-radius: 0;
+}
+.mesh-formats,
+.format-copy {
+  display: grid;
+  gap: 7px;
+}
+.mesh-formats .mesh-format {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+}
+.mesh-format:first-child {
+  background: var(--tint);
+  border-color: var(--color);
+}
+.mesh-format svg {
+  flex: none;
+}
+.format-copy strong {
+  font-size: 14px;
+}
+.format-copy span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  font-weight: 400;
+}
+.colorway-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.colorway-bar > span {
+  font-size: 12px;
+  margin-right: 4px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.colorway-bar button.colorway {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 9px;
+  min-height: 30px;
+  font-size: 12px;
+  flex: 1;
+}
+.effect-select {
+  padding: 5px 23px 5px 9px;
+  font-size: 12px;
+  border-radius: 9px;
+  min-height: 30px;
+  width: auto;
+}
+.effect-select[hidden] {
+  display: none;
+}
+.scene3d .page-title {
+  min-width: 0;
+}
+@media (max-width: 950px) {
+  .colorway-bar > span {
+    display: none;
+  }
+  .colorway-bar button.colorway {
+    padding: 5px;
+    gap: 4px;
+  }
+  .saved-pocket summary {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 680px) {
+  .scene-files {
+    align-items: stretch;
+  }
+  .saved-pocket {
+    flex: 1.25;
+  }
+  .saved-pocket summary {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .saved-pocket .mesh-saves {
+    right: auto;
+    left: 0;
+  }
+  .colorway-bar .swatch-strip {
+    width: 29px;
+  }
+  .shape-bar,
+  .mesh-views {
+    flex-wrap: nowrap;
+  }
+  .mesh-views {
+    gap: 4px;
+  }
+  .mesh-views button,
+  .shape-bar button {
+    padding: 5px 7px;
+  }
+  .mesh-views .effect-select {
+    max-width: 70px;
+  }
+  .mesh-stage:has(.model-view) {
+    height: clamp(280px, 40dvh, 380px);
+    min-height: 260px;
+  }
 }

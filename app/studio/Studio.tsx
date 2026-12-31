@@ -1,4 +1,5 @@
 import { codeSuggestions } from "./suggestions";
+import type { Exchange } from "../../lib/agent/review";
 import {
   lazy,
   Suspense,
@@ -229,8 +230,10 @@ export default function Studio({
   const runtime = consoleEntries.at(-1)?.message ?? "";
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [panel, setPanel] = useState<
-    "history" | "name" | "design" | "elements" | "inspect" | "capture" | null
+    "history" | "name" | "design" | "elements" | "inspect" | "ask" | "capture" | null
   >(null);
+  const [qa, setQa] = useState<{ id: string; rounds: Exchange[] }>();
+  const [citation, setCitation] = useState<{ id: string; line: number }>();
   const [visualDirty, setVisualDirty] = useState(false);
   const [name, setName] = useState("");
   const [dirty, setDirty] = useState<string | null>(null);
@@ -1033,22 +1036,35 @@ export default function Studio({
                   {current === v ? <CircleCheck size={18} /> : <History size={17} />}
                 </button>
                 {current === v && !run && (
-                  <button className={"review-link" + (needsReview ? " issue" : "")} onClick={openReview}>
-                    {needsReview ? <CircleAlert size={16} /> : <ClipboardCheck size={16} />}
-                    <span>
-                      {runtime
-                        ? "查看运行问题"
-                        : audit?.missingSubmit
-                          ? "核对表单提交入口"
-                          : completed === checks.length
-                            ? "试用清单已完成"
-                            : "对照清单试用"}
-                    </span>
-                    <small>
-                      {completed}/{checks.length}
-                    </small>
-                    <ChevronRight size={14} />
-                  </button>
+                  <div className="revision-actions">
+                    <button
+                      className={"review-link" + (needsReview ? " issue" : "")}
+                      onClick={openReview}
+                    >
+                      {needsReview ? <CircleAlert size={16} /> : <ClipboardCheck size={16} />}
+                      <span>
+                        {runtime
+                          ? "查看运行问题"
+                          : audit?.missingSubmit
+                            ? "核对表单提交入口"
+                            : completed === checks.length
+                              ? "试用清单已完成"
+                              : "对照清单试用"}
+                      </span>
+                      <small>
+                        {completed}/{checks.length}
+                      </small>
+                      <ChevronRight size={14} />
+                    </button>
+                    <button
+                      className="ask-about"
+                      disabled={locked}
+                      onClick={() => setPanel("ask")}
+                      title="只读问答，不修改版本"
+                    >
+                      <MessageSquare size={15} /> 问应用
+                    </button>
+                  </div>
                 )}
               </div>
             ))}
@@ -1438,6 +1454,8 @@ export default function Studio({
                   onSave={saveSource}
                   saving={saving}
                   onAsk={locked ? undefined : () => setPanel("inspect")}
+                  citation={citation?.id === current?.id ? citation : undefined}
+                  onLocated={() => setCitation(undefined)}
                   onCopy={async () => {
                     try {
                       await navigator.clipboard.writeText(await inlineArt(html));
@@ -1623,12 +1641,20 @@ export default function Studio({
             }}
           />
         )}
-      {panel === "inspect" && current && (
+      {(panel === "inspect" || panel === "ask") && current && (
         <CodeReviewDialog
           key={current.id}
           version={versions.length}
           html={html}
           prefs={prefs}
+          initialAsk={panel === "ask"}
+          rounds={qa?.id === current.id ? qa.rounds : []}
+          onRounds={(rounds) => setQa({ id: current.id, rounds: rounds.slice(-5) })}
+          onLocate={(line) => {
+            setCitation({ id: current.id, line });
+            setPanel(null);
+            showCode();
+          }}
           onClose={() => setPanel(null)}
           onDraft={addFeedback}
         />

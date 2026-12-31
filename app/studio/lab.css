@@ -741,3 +741,117 @@
   color: #1f4b9a;
   font-weight: 650;
 }
+
+.revision-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.revision-actions .review-link {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+.ask-about {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: #f3f7fe;
+  color: #3564b5;
+  font-size: 13px;
+}
+.ask-about:hover,
+.qa-examples button:hover {
+  background: #e8f1ff;
+}
+.ask-mode {
+  display: flex;
+  justify-self: start;
+  gap: 2px;
+  border-radius: 10px;
+  background: #f0f4fa;
+  padding: 3px;
+}
+.ask-mode button {
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  color: #4e617a;
+}
+.ask-mode button[aria-pressed="true"] {
+  color: #285bcc;
+  background: white;
+  box-shadow: 0 1px 4px #153c7522;
+}
+.qa-response,
+.qa-references {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.qa-response .review-summary,
+.qa-previous p {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.qa-response summary {
+  font-size: 13px;
+  cursor: pointer;
+  color: #365b9b;
+}
+.qa-response ol {
+  margin: 6px 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.qa-response pre {
+  background: #1c2b42;
+  padding: 10px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  color: #f2f6ff;
+  font:
+    12px/1.6 Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.qa-examples {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.qa-examples button {
+  padding: 6px 10px;
+  text-align: left;
+  border: 1px solid #dce7fa;
+  color: #375a94;
+  background: #f6f9ff;
+  font-size: 12px;
+  border-radius: 9px;
+}
+.code-review-body .locate-code {
+  color: #275ab9;
+  text-align: left;
+  font-size: 13px;
+  padding: 3px 6px 3px 0;
+  margin-right: 12px;
+}
+@media (max-width: 380px) {
+  .revision-actions {
+    flex-wrap: wrap;
+  }
+  .revision-actions .review-link {
+    gap: 4px;
+  }
+  .ask-about {
+    padding-inline: 7px;
+  }
+}

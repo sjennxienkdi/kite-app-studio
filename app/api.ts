@@ -19,7 +19,13 @@ export class APIError extends Error {
   }
 }
 import type { Summary } from "../server/store";
-import { parseReview, type CodeReview } from "../lib/agent/review";
+import {
+  parseReview,
+  parseExplanation,
+  followUpPrompt,
+  type Exchange,
+  type CodeReview,
+} from "../lib/agent/review";
 
 const headers = { "x-kite-client": "studio", "content-type": "application/json" };
 async function checked(url: string, init: RequestInit) {
@@ -101,6 +107,33 @@ export async function generateStream(
   } finally {
     if (!receivedEnd) await reader.cancel().catch(() => {});
     reader.releaseLock();
+  }
+}
+
+export async function explainSource(
+  source: string,
+  model: string,
+  signal: AbortSignal,
+  question: string,
+  previous?: Exchange,
+) {
+  if (!model || model === "auto" || model === "local" || !question.trim())
+    throw Error("请先输入问题并选择模型。");
+  const raw = await generateStream(
+    {
+      task: "explain",
+      model,
+      prompt: followUpPrompt(question.trim(), previous),
+      style: "auto",
+      previous: source,
+    },
+    signal,
+    () => {},
+  );
+  try {
+    return parseExplanation(raw, source);
+  } catch {
+    throw Error("模型未返回完整的回答，请重试或换一个模型。");
   }
 }
 
