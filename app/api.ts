@@ -10,14 +10,10 @@ import type {
   ReviewChange,
 } from "../lib/domain/protocol";
 
-export class APIError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+import { HttpError as APIError } from "../lib/domain/protocol";
+import { browserDemo } from "./mode";
+import { createBrowserStore } from "./browserStore";
+export { APIError };
 import type { Summary } from "../server/store";
 import {
   parseReview,
@@ -52,15 +48,16 @@ async function request<T>(url: string, method = "GET", body?: unknown, keepalive
   return res.json();
 }
 
-export const api = {
+const serverApi = {
   settings: () => request<Settings>("settings"),
   list: () => request<Summary[]>("projects"),
   project: (id: string) => request<Project>("projects/" + id),
   backup: (id: string) => request<ProjectBackup>("projects/" + id + "/backup"),
   importCopy: (doc: ProjectBackup) => request<{ id: string; name: string }>("backups", "POST", doc),
   commit: (body: Commit) => request<{ updated: number }>("commits", "POST", body),
-  archive: (id: string, archived: boolean) => request("projects/" + id + "/archive", "PUT", { archived }),
-  rename: (id: string, name: string) => request("projects/" + id, "PATCH", { name }),
+  archive: (id: string, archived: boolean) =>
+    request<unknown>("projects/" + id + "/archive", "PUT", { archived }),
+  rename: (id: string, name: string) => request<unknown>("projects/" + id, "PATCH", { name }),
   state: (id: string) => request<Snapshot>("projects/" + id + "/state"),
   review: (id: string, change: ReviewChange) =>
     request<string[]>("projects/" + id + "/review", "PATCH", change),
@@ -68,11 +65,14 @@ export const api = {
     request<{ version: number }>("projects/" + id + "/state", "PATCH", body, keep),
 };
 
+export const api: typeof serverApi = browserDemo ? createBrowserStore() : serverApi;
+
 export async function generateStream(
   req: ModelRequest,
   signal: AbortSignal,
   onDelta: (text: string) => void,
 ) {
+  if (browserDemo) throw new Error("在线试玩版使用端侧模式，未连接远程模型。");
   const res = await checked("generate", { method: "POST", body: JSON.stringify(req), signal });
   if (!res.body) throw new Error("浏览器不支持流式响应。");
   const reader = res.body.getReader();

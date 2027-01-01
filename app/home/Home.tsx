@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { browserDemo } from "../mode";
 import {
   BookOpen,
   Box,
@@ -78,7 +79,11 @@ export function Home({ prefs, onProjects, onHelp, onSample, onBuild, draft, setD
             <h1>
               今天，想做点<span>什么</span>？<Plane />
             </h1>
-            <p>说出你的想法，让 AI 生成可交互的应用</p>
+            <p>
+              {browserDemo
+                ? "端侧 AI 生成应用，项目只保存在当前浏览器"
+                : "说出你的想法，让 AI 生成可交互的应用"}
+            </p>
           </div>
           <Composer draft={draft} setDraft={setDraft} prefs={prefs} onSubmit={onBuild} />
           <div className="ideas" aria-label="需求灵感">

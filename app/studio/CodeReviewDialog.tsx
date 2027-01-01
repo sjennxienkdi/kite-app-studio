@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { browserDemo } from "../mode";
 import { ShieldCheck, Sparkles, ArrowDownLeft } from "lucide-react";
 import { reviewSource, explainSource } from "../api";
 import { Modal, Spinner } from "../ui/common";
@@ -289,8 +290,10 @@ export function CodeReviewDialog({
           </>
         ) : (
           <p>
-            当前只有端侧模式可用。请在本机配置模型服务并重启 Kite，再使用 AI 审查。你仍可通过「验收」和
-            Console 检查预览。
+            {browserDemo
+              ? "在线试玩不连接大模型。可从「我的项目」导出备份，在已配置模型的完整版中导入并审查。"
+              : "当前只有端侧模式可用。请在本机配置模型服务并重启 Kite，再使用 AI 审查。"}
+            你仍可通过「验收」和 Console 检查预览。
           </p>
         )}
         {error && (

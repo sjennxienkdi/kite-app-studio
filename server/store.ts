@@ -1,13 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import type { Project, Revision, StorageState } from "../lib/domain/blueprint";
+import type { Project, Revision } from "../lib/domain/blueprint";
+import { nextState } from "../lib/domain/state";
 import {
   HttpError,
   type Commit,
   type ReviewChange,
   type StateUpdate,
   type Snapshot,
-  storageSchema,
   type ProjectBackup,
   backupLimit,
 } from "../lib/domain/protocol";
@@ -215,34 +215,18 @@ export class StudioStore {
   updateState(id: string, input: StateUpdate) {
     return this.transaction(() => {
       const current = this.snapshot(id);
-      const state: StorageState = Object.assign(Object.create(null), input.clear ? {} : current.state);
-      for (const [name, value] of Object.entries(input.changes)) {
-        if (value === null) delete state[name];
-        else state[name] = value;
-      }
-      const parsed = storageSchema.safeParse(state);
-      if (!parsed.success) throw new HttpError(400, "应用数据超过 2 MB 或格式不正确，本次更改未保存。");
-      const next = JSON.stringify(parsed.data);
-      // A retry must match the exact committed operation. Equality on its own
-      // could give a stale tab a fresh version without seeing the other keys.
-      const unchanged = next === JSON.stringify(current.state);
-      if (current.version !== input.base) {
-        const retry =
-          unchanged &&
-          input.base + 1 === current.version &&
-          input.operationId &&
-          this.db.prepare("SELECT last_operation FROM project WHERE id=?").get(id)?.last_operation ===
-            input.operationId;
-        if (!retry)
-          throw new HttpError(409, "另一窗口已修改数据，本次操作未保存。请载入最新数据后重试。");
-      }
-      if (unchanged) return { version: current.version };
+      const last =
+        current.version !== input.base
+          ? this.db.prepare("SELECT last_operation FROM project WHERE id=?").get(id)?.last_operation
+          : null;
+      const next = nextState(current, input, typeof last === "string" ? last : null);
+      if (current === next) return { version: current.version };
       this.db
         .prepare(
           "UPDATE project SET state=?,state_version=state_version+1,last_operation=? WHERE id=? AND archived IS NULL",
         )
-        .run(next, input.operationId ?? null, id);
-      return { version: current.version + 1 };
+        .run(JSON.stringify(next.state), input.operationId ?? null, id);
+      return { version: next.version };
     });
   }
   close() {

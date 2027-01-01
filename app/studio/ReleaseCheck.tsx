@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { browserDemo } from "../mode";
 import {
   AlertTriangle,
   Check,
@@ -265,9 +266,13 @@ export function ReleaseCheck({
           <div>
             <strong>
               <LockKeyhole size={14} />
-              仅本机试玩
+              {browserDemo ? "仅当前浏览器可打开" : "仅本机试玩"}
             </strong>
-            <small>打开最新版本及其数据，需保持 Kite 运行</small>
+            <small>
+              {browserDemo
+                ? "跨设备试玩请导出 HTML，迁移数据请导出项目备份"
+                : "打开最新版本及其数据，需保持 Kite 运行"}
+            </small>
           </div>
           <button className="secondary" onClick={copy}>
             {copied ? <Check size={15} /> : <ClipboardCopy size={15} />}
@@ -277,7 +282,7 @@ export function ReleaseCheck({
         {copyError && (
           <input
             readOnly
-            aria-label="本机试玩链接"
+            aria-label={browserDemo ? "当前浏览器试玩链接" : "本机试玩链接"}
             value={link}
             autoFocus
             onFocus={(e) => e.target.select()}

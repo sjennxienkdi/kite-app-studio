@@ -139,7 +139,7 @@ export function Composer({
       return;
     }
     if (!model) {
-      setError("工作台正在连接本机服务，请稍后再试。");
+      setError("工作台正在初始化，请稍后再试。");
       return;
     }
     setError("");

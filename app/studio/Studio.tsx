@@ -1,4 +1,5 @@
 import { codeSuggestions } from "./suggestions";
+import { browserDemo } from "../mode";
 import type { Exchange } from "../../lib/agent/review";
 import {
   lazy,
@@ -1234,7 +1235,9 @@ export default function Studio({
               submitBlocked={blocked}
               allowQueue={queueMode}
             />
-            <div className="footnote">数据保存在本机 · Enter 发送</div>
+            <div className="footnote">
+              {browserDemo ? "仅存于当前浏览器" : "数据保存在本机"} · Enter 发送
+            </div>
           </div>
         </section>
         <section className="workspace">

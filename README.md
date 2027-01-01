@@ -1,6 +1,10 @@
 # Kite · AI 应用工坊
 
-写一句需求，先试用生成的应用，再通过对话、点选或编辑源码继续修改。Kite 支持版本对比、非破坏性恢复和独立导出。项目、版本和业务数据保存在本机 SQLite，无需注册。
+[打开在线 Demo](https://kite-app-studio.up.railway.app/) · [直接试玩 3D 机械键盘](https://kite-app-studio.up.railway.app/#/sample/scene3d)
+
+写一句需求，先试用生成的应用，再通过对话、点选或编辑源码继续修改。Kite 支持版本对比、非破坏性恢复和独立导出，无需注册。
+
+**在线试玩**使用浏览器端语义模型和组件，适合先做团队看板、记录工具或 3D 定制器。项目保存在当前浏览器的 IndexedDB 中。**本机完整版**使用 SQLite，可连接大模型进行自由编程、三维续改和只读审查。两版能通过「我的项目」互相导入项目备份。
 
 ## 运行
 
@@ -72,6 +76,7 @@
 | 命令 | 用途 |
 | --- | --- |
 | `npm run dev` | 启动 Vite 中间件和本机 API 服务，支持热更新。 |
+| `npm run build:demo` | 构建独立的[端侧试玩版](docs/online-demo.md)，检查静态文件清单。不会发布或覆盖本机版 `dist`。 |
 | `npm test` | 在本地运行语义模型、规划器、生成应用交互、SQLite、HTTP、流式响应、冲突和备份测试。无需模型密钥。 |
 | `npm run typecheck` / `npm run format:check` | 检查 TypeScript 类型和代码格式。 |
 | `npm run test:live` | 可选。向已配置的模型发一条固定的清单规划需求，可能产生费用。 |

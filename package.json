@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "tsx watch --clear-screen=false server/index.ts --dev",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo --outDir outputs/railway/site --emptyOutDir && node scripts/demo-files.mjs",
     "start": "tsx server/index.ts",
     "preview": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
@@ -35,6 +36,7 @@
     "@types/node": "^24.0.0",
     "acorn": "8.16.0",
     "diff": "10.0.1",
+    "idb": "8.0.4",
     "lucide-react": "^1.31.0",
     "parse5": "8.1.1",
     "react": "19.2.6",
@@ -48,6 +50,7 @@
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.0.2",
     "esbuild": "0.28.2",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "^28.0.0",
     "prettier": "3.8.1",
     "typescript": "5.9.3",

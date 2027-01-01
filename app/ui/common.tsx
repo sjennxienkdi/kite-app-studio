@@ -10,12 +10,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import { createPortal } from "react-dom";
+import { browserDemo } from "../mode";
 
 export function Logo({ small = false }: { small?: boolean }) {
   return (
     <a className={"logo" + (small ? " compact" : "")} href="#/" aria-label="Kite 首页">
       <img src="/kite.svg" alt="" />
       <span>Kite</span>
+      {browserDemo && !small && <small className="demo-tag">在线试玩</small>}
     </a>
   );
 }
@@ -309,18 +311,27 @@ export function Help({ onClose }: { onClose: () => void }) {
         </ol>
         <details className="guide-tech">
           <summary>技术说明与隐私边界</summary>
-          <p>
-            智能模式使用本机配置的模型服务生成 HTML、CSS 和
-            JavaScript。需求、附件内容和修改时的源码会发给所选服务，请勿输入敏感信息。
-          </p>
+          {browserDemo ? (
+            <p>
+              在线试玩使用端侧模式。可以生成常用应用、修改源码、制作 3D 模型和导出作品。自由编程、问应用和
+              AI 审查需要安装完整版并连接模型服务。
+            </p>
+          ) : (
+            <p>
+              智能模式使用本机配置的模型服务生成 HTML、CSS 和
+              JavaScript。需求、附件内容和修改时的源码会发给所选服务，请勿输入敏感信息。
+            </p>
+          )}
           <p>
             端侧模式在浏览器内运行 BGE
             语义模型并组合常用功能，适合清单、记账、打卡等场景，不向外部服务发送内容。首次运行会加载约 14
             MB 的模型。
           </p>
           <p>
-            项目与应用数据保存在这台电脑的 SQLite 数据库。导出的 HTML 不包含预览中录入的数据，独立 HTML
-            运行在工作台沙盒之外，请先完成检查。
+            {browserDemo
+              ? "项目和记录只保存在当前浏览器。清除站点数据或关闭无痕窗口会丢失记录，请从「我的项目」导出备份后再换设备。"
+              : "项目与应用数据保存在这台电脑的 SQLite 数据库。"}
+            导出的 HTML 不包含预览中录入的数据，独立 HTML 运行在工作台沙盒之外，请先完成检查。
           </p>
         </details>
         <div className="keys">
