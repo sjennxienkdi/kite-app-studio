@@ -1,0 +1,6 @@
+# Optional override for native Linux Docker Engine without Desktop DNS.
+# The model gateway must be reachable from the Docker bridge network.
+services:
+  kite:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

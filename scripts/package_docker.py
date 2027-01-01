@@ -45,7 +45,13 @@ def main():
     # container, its secret mount, a user's local directory or a database volume.
     archive = folder / "kite-studio-linux-amd64.tar"
     docker("image", "save", "--platform", "linux/amd64", "-o", str(archive), image)
-    for name in ("compose.yaml", ".env.example", "start-docker.cmd", "stop-docker.cmd"):
+    for name in (
+        "compose.yaml",
+        "compose.linux.yaml",
+        ".env.example",
+        "start-docker.cmd",
+        "stop-docker.cmd",
+    ):
         shutil.copyfile(ROOT / name, folder / name)
     shutil.copyfile(ROOT / "scripts/docker-offline.md", folder / "README.md")
     with archive.open("rb") as data:

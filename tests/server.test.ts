@@ -46,6 +46,23 @@ test("container reads the runtime mount without changing host settings or leakin
   assert.equal(process.env.PORT, initialPort);
   assert.equal(process.env.OPENAI_API_KEY, initialKey);
 });
+test("unreadable or invalid container model configuration falls back without disclosing its contents", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "kite-bad-config-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, "model");
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => warnings.push(args.join(" ")));
+  assert.equal(containerProvider(folder), null);
+  const invalid = "not a url with private-content";
+  writeFileSync(file, "OPENAI_BASE_URL=" + invalid + "\nOPENAI_MODEL=one\nOPENAI_API_KEY=private-key\n");
+  assert.equal(containerProvider(file), null);
+  assert.equal(warnings.length, 2);
+  assert.ok(warnings.every((line) => line.includes("端侧模式") && !line.includes("private")));
+  assert.throws(
+    () => providerFromEnv({ OPENAI_BASE_URL: invalid, OPENAI_MODEL: "one" }),
+    (error) => error instanceof Error && error.message === "Invalid model URL" && !("input" in error),
+  );
+});
 const provider = {
   baseUrl: "http://localhost:8088/v1",
   model: "one",

@@ -15,6 +15,12 @@ if errorlevel 1 (
 if not defined KITE_MODEL_FILE if exist ".env.local" set "KITE_MODEL_FILE=./.env.local"
 if exist "Dockerfile" goto :build
 if not exist "kite-studio-linux-amd64.tar" goto :failed
+echo Verifying the offline image...
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop';$stream=[IO.File]::OpenRead('kite-studio-linux-amd64.tar');$sha=[Security.Cryptography.SHA256]::Create();try{$hash=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')}finally{$stream.Dispose();$sha.Dispose()};$expected=[IO.File]::ReadAllText('SHA256SUMS').Split(' ')[0];if ($hash -ne $expected) {exit 1}"
+if errorlevel 1 (
+  echo The offline image could not be verified. Extract a fresh copy and retry.
+  goto :error
+)
 echo Loading the offline Linux x64 image...
 docker image load --input kite-studio-linux-amd64.tar
 if errorlevel 1 goto :failed
