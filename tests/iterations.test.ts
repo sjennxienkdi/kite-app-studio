@@ -35,6 +35,22 @@ test("all ordinary follow-ups request edits instead of a full rewrite, repair an
   assert.doesNotMatch(messages({ ...payload, prompt: "从头重做这个项目" })[0].content, /<<<<<<< SEARCH/);
   assert.doesNotMatch(messages({ ...payload, previous: undefined })[0].content, /<<<<<<< SEARCH/);
 });
+test("CSV downloads have an offline contract and a localized runtime error asks for a targeted fix", () => {
+  for (const previous of [src, undefined]) {
+    const request = messages({ ...payload, previous, prompt: "导出 CSV" });
+    assert.match(request[0].content, /URL\.createObjectURL/);
+    assert.match(request[0].content, /a\.download/);
+  }
+  for (const diagnostic of ["初始化异常 · ReferenceError", "脚本语法错误：Unexpected token"]) {
+    const request = messages({ ...payload, diagnostic });
+    assert.match(request[0].content, /<<<<<<< SEARCH/);
+    assert.match(request[1].content, /精确补丁/);
+  }
+  assert.doesNotMatch(
+    messages({ ...payload, diagnostic: "代码补丁匹配失败" })[0].content,
+    /<<<<<<< SEARCH/,
+  );
+});
 test("verbatim search blocks patch exact multi-line text and preserve the rest of the file", () => {
   const doc = parseDocument(
     '<kite-meta>{"name":"记事"}</kite-meta>\n<kite-patch>\n' + changes + "\n</kite-patch>",

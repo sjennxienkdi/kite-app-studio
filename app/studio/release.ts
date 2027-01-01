@@ -1,4 +1,4 @@
-import type { Measurement } from "../../lib/renderer/sandbox";
+import type { Measurement } from "../../lib/renderer/measure";
 
 export const screens = [
   { name: "桌面", width: 1280, height: 800 },
@@ -8,6 +8,7 @@ export type CheckResult = { level: "pass" | "warning" | "error"; detail: string 
 export function layoutResult(metric: Measurement): CheckResult {
   const overflow = metric.contentWidth - metric.viewport;
   const issues: string[] = [];
+  if (metric.layoutNotice) issues.push(metric.layoutNotice);
   if (overflow > 1) issues.push("页面宽出 " + overflow + " px");
   if (metric.brokenImages) issues.push(metric.brokenImages + " 张图片未加载");
   if (metric.audit?.missingSubmit) issues.push("请核对表单的提交入口");

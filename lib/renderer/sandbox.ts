@@ -1,6 +1,8 @@
 import { type StorageState } from "../domain/blueprint";
 import { readFault, type FaultKind } from "./diagnostics";
 import { safeJSON } from "./build";
+import { readMeasurement, type Measurement } from "./measure";
+export { readAudit, type Measurement, type InterfaceAudit } from "./measure";
 import bridge from "./bridge.js?raw";
 import editor from "./visual-bridge.js?raw";
 import { inlineArt } from "./index";
@@ -22,6 +24,7 @@ export type FrameEvent = {
     | "link"
     | "ready"
     | "file"
+    | "file-error"
     | "pick"
     | "unpick"
     | "audit";
@@ -37,6 +40,7 @@ export type FrameEvent = {
   contentWidth?: number;
   brokenImages?: number;
   file?: Blob;
+  activated?: boolean;
   filename?: string;
 };
 export function wrap(
@@ -58,23 +62,6 @@ export function wrap(
   );
 }
 
-export type InterfaceAudit = { forms: number; controls: number; missingSubmit: number };
-export function readAudit(data: unknown): InterfaceAudit | undefined {
-  if (!data || typeof data !== "object") return;
-  const { forms, controls, missingSubmit } = data as InterfaceAudit;
-  if (
-    ![forms, controls, missingSubmit].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 1000) ||
-    missingSubmit > forms
-  )
-    return;
-  return { forms, controls, missingSubmit };
-}
-export interface Measurement {
-  viewport: number;
-  contentWidth: number;
-  brokenImages: number;
-  audit?: InterfaceAudit;
-}
 export async function probe(
   html: string,
   signal: AbortSignal,
@@ -90,7 +77,10 @@ export async function probe(
     frame.title = "应用启动检查";
     frame.setAttribute("aria-hidden", "true");
     frame.tabIndex = -1;
-    frame.style.cssText = "position:fixed;left:-10000px;top:0;border:0;opacity:0;pointer-events:none";
+    frame.style.cssText =
+      "position:fixed;left:0;top:0;z-index:-1;display:block;max-width:none;max-height:none;border:0;opacity:0;pointer-events:none";
+    frame.width = String(size.width);
+    frame.height = String(size.height);
     frame.style.width = size.width + "px";
     frame.style.height = size.height + "px";
     frame.inert = true;
@@ -113,21 +103,8 @@ export async function probe(
           ),
         );
       if (ev.data.type === "ready") {
-        const { rendered, viewport, contentWidth, brokenImages } = ev.data;
-        if (!rendered) return finish(new Error("应用没有显示可见内容。"));
-        if (
-          typeof viewport !== "number" ||
-          typeof contentWidth !== "number" ||
-          typeof brokenImages !== "number" ||
-          ![viewport, contentWidth, brokenImages].every(
-            (x) => Number.isSafeInteger(x) && x >= 0 && x <= 100_000_000,
-          ) ||
-          !viewport ||
-          viewport > size.width + 1 ||
-          contentWidth < viewport
-        )
-          return finish(new Error("未获得有效的页面布局尺寸。"));
-        finish(undefined, { viewport, contentWidth, brokenImages, audit: readAudit(ev.data.audit) });
+        if (ev.data.rendered !== true) return finish(new Error("应用没有显示可见内容。"));
+        finish(undefined, readMeasurement(ev.data, size.width));
       }
     }
     const timeout = setTimeout(() => finish(new Error("应用启动超时。")), 8000);

@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { addFault, readFault, repairPrompt, type ConsoleEntry } from "../lib/renderer/diagnostics";
+import { previewFile } from "../lib/renderer/file";
+import { readMeasurement } from "../lib/renderer/measure";
+import { layoutResult } from "../app/studio/release";
 import { readGroups, matchingIndexes, editGroup } from "../app/studio/data";
 
 async function frame(check = false, body = "<button>操作</button>") {
@@ -27,7 +30,7 @@ async function frame(check = false, body = "<button>操作</button>") {
         },
       });
       Object.defineProperty(w.HTMLElement.prototype, "getClientRects", { value: () => [1] });
-      w.URL.createObjectURL = () => "";
+      w.URL.createObjectURL = () => "blob:null/fixture";
       w.URL.revokeObjectURL = () => {};
       w.postMessage = (data: Record<string, unknown>) => {
         sent.push(data);
@@ -38,6 +41,69 @@ async function frame(check = false, body = "<button>操作</button>") {
   await loaded;
   return { w: dom.window, sent, close: () => dom.window.close() };
 }
+
+test("scaled or unmeasured previews request a manual check instead of failing a valid application", () => {
+  for (const width of [0, 1024, NaN, "900", -2]) {
+    const metric = readMeasurement({ viewport: width, contentWidth: 1024, brokenImages: 0 }, 900);
+    assert.equal(layoutResult(metric).level, "warning");
+    assert.match(metric.layoutNotice!, /核对/);
+  }
+  const normal = readMeasurement({ viewport: 883, contentWidth: 883, brokenImages: 0 }, 900);
+  assert.equal(layoutResult(normal).level, "pass");
+  const overflow = readMeasurement({ viewport: 375, contentWidth: 400, brokenImages: 0 }, 375);
+  assert.match(layoutResult(overflow).detail, /25 px/);
+});
+
+test("CSV clicks on appended and detached blob anchors request confirmation without trusted activation", async () => {
+  const { w, sent, close } = await frame();
+  try {
+    const blob = new w.Blob(["标题,借出\n示波器,1"], { type: "text/csv;charset=utf-8" });
+    const link = w.document.createElement("a");
+    link.download = "器材借还记录.csv";
+    link.href = w.URL.createObjectURL(blob);
+    w.document.body.append(link);
+    link.click();
+    link.remove();
+    link.click();
+    w.URL.revokeObjectURL(link.href);
+    link.click();
+    link.href = "https://example.invalid/records.csv";
+    link.click();
+    const requests = sent.filter((e) => e.type !== "ready");
+    assert.deepEqual(
+      requests.map((e) => e.type),
+      ["file", "file", "file-error", "link"],
+    );
+    for (const e of requests.slice(0, 2)) {
+      assert.equal(e.file, blob);
+      assert.equal(e.activated, false);
+      assert.equal(e.filename, "器材借还记录.csv");
+    }
+  } finally {
+    close();
+  }
+});
+
+test("sandbox startup cannot download, and the parent validates extension, MIME and size", async () => {
+  const { w, sent, close } = await frame(true);
+  try {
+    const link = w.document.createElement("a");
+    link.download = "test.csv";
+    link.href = "data:text/csv,a%2Cb";
+    w.document.body.append(link);
+    link.click();
+    assert.equal(sent.filter((e) => e.type === "file").length, 0);
+    const data = new Blob(["a,b"], { type: "text/html" });
+    const csv = previewFile(data, "../清单.CSV")!;
+    assert.equal(csv.type, "text/csv");
+    assert.equal(csv.name, "___清单.csv");
+    assert.equal(previewFile(data, "bad.csv.html"), undefined);
+    assert.equal(previewFile(data, "app.exe"), undefined);
+    assert.equal(previewFile(new Blob([new Uint8Array(8388609)]), "large.csv"), undefined);
+  } finally {
+    close();
+  }
+});
 test(
   "real bridge catches errors, rejections and console.error without walking logged objects",
   { timeout: 3000 },

@@ -32,10 +32,8 @@ class ChunkRecovery extends Component<{ children: ReactNode }, RecoveryState> {
   }
 }
 
-window.addEventListener("vite:preloadError", (event) => {
-  event.preventDefault();
-  location.reload();
-});
+// Let React.lazy reject into ChunkRecovery. Reloading unconditionally on
+// preload errors can strand a tab in a loop while a build is being replaced.
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

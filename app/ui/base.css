@@ -989,6 +989,35 @@ kbd {
   }
 }
 
+.file-confirm {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  font-size: 13px;
+  background: white;
+  color: #243048;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #18326420;
+}
+.file-confirm span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.file-confirm button {
+  flex: none;
+  font-size: inherit;
+  min-height: 34px;
+  padding: 0 9px;
+}
 .state-warning {
   position: absolute;
   z-index: 2;

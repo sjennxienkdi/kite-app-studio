@@ -13,7 +13,29 @@
     <title>Kite · AI 应用工坊</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main
+        style="
+          min-height: 95vh;
+          display: grid;
+          place-content: center;
+          text-align: center;
+          font: 15px/1.8 system-ui;
+          color: #34435a;
+        "
+      >
+        <strong style="font-size: 22px">Kite</strong>
+        <p role="status">正在载入工作台…</p>
+        <button
+          type="button"
+          style="cursor: pointer; color: #225be4; background: none; border: none; font: inherit"
+          onclick="location.reload()"
+        >
+          重新加载
+        </button>
+        <noscript>请启用 JavaScript 后重试。</noscript>
+      </main>
+    </div>
     <script type="module" src="/app/main.tsx"></script>
   </body>
 </html>

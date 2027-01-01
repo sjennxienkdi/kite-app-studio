@@ -8,6 +8,7 @@ import {
 } from "../../lib/renderer/sandbox";
 import { readFault, type ConsoleEntry } from "../../lib/renderer/diagnostics";
 import { exportFile, inlineArt } from "../../lib/renderer";
+import { previewFile, type PreviewFile } from "../../lib/renderer/file";
 import { APIError } from "../api";
 import type { Patch } from "../../lib/domain/protocol";
 import { createWriter, loadSnapshot } from "../state";
@@ -39,20 +40,6 @@ interface Props {
   };
 }
 export type SaveStatus = "saving" | "saved" | "error" | "outdated";
-const allowedFiles: Record<string, string> = {
-  obj: "model/obj",
-  stl: "model/stl",
-  glb: "model/gltf-binary",
-  csv: "text/csv",
-  tsv: "text/tab-separated-values",
-  txt: "text/plain",
-  md: "text/markdown",
-  json: "application/json",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-};
 
 function blankPatch(): Patch {
   return { clear: false, changes: Object.create(null) };
@@ -81,6 +68,12 @@ export function Preview({
   const [attempt, setAttempt] = useState(0);
   const [stale, setStale] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [download, setDownload] = useState<PreviewFile>();
+  useEffect(() => {
+    if (!download) return;
+    const expiry = window.setTimeout(() => setDownload(undefined), 30_000);
+    return () => window.clearTimeout(expiry);
+  }, [download]);
   const retrySave = useRef<() => void>(() => {});
   const editing = !!visual && !projectId;
   const syncVisual = useRef<(() => void) | null>(null);
@@ -136,6 +129,7 @@ export function Preview({
         );
       };
     setStale(false);
+    setDownload(undefined);
     setSaveError("");
     setError("");
     setLoading(true);
@@ -217,26 +211,16 @@ export function Preview({
         return;
       }
       if (type === "link") handlers.current.onToast?.("预览中已停用外部导航。");
+      if (type === "file-error") handlers.current.onToast?.("下载文件已失效或超过 8 MB，请重新导出。");
       if (type === "file") {
-        const { file, filename } = ev.data;
-        const ext =
-          typeof filename === "string" ? filename.match(/\.([a-z]+)$/i)?.[1].toLowerCase() : undefined;
-        if (
-          file instanceof Blob &&
-          file.size <= 8 * 1024 * 1024 &&
-          ext &&
-          Object.hasOwn(allowedFiles, ext) &&
-          performance.now() - lastDownload > 500 &&
-          navigator.userActivation?.isActive !== false
-        ) {
-          const stem =
-            filename!
-              .slice(0, -ext.length - 1)
-              .replace(/[^\p{L}\p{N} _-]/gu, "_")
-              .slice(0, 80) || "导出";
-          lastDownload = performance.now();
-          exportFile(file, stem + "." + ext, allowedFiles[ext]);
-        } else handlers.current.onToast?.("请点击导出按钮下载小于 8 MB 的表格、文本、图片或模型文件。");
+        const request = previewFile(ev.data.file, ev.data.filename);
+        if (!request) return handlers.current.onToast?.("仅支持 8 MB 以内的表格、文本、图片或模型文件。");
+        if (performance.now() - lastDownload < 500) return;
+        lastDownload = performance.now();
+        if (ev.data.activated === true && navigator.userActivation?.isActive === true) {
+          setDownload(undefined);
+          exportFile(request.file, request.name, request.type);
+        } else setDownload((pending) => pending ?? request);
         return;
       }
       if (!projectId || conflict) return;
@@ -318,6 +302,24 @@ export function Preview({
   }, [html, projectId, reload, attempt, snapshot, beforeSwitch, editing]);
   return (
     <div className="preview-boundary">
+      {download && !loading && !stale && !saveError && !error && (
+        <div className="file-confirm" role="status">
+          <span title={download.name}>{download.name}</span>
+          <button type="button" onClick={() => setDownload(undefined)}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              exportFile(download.file, download.name, download.type);
+              setDownload(undefined);
+            }}
+          >
+            确认下载
+          </button>
+        </div>
+      )}
       {(stale || saveError) && (
         <div className="state-warning" role="alert">
           <span>{saveError || "另一窗口刚刚更新了数据，请先载入最新内容。"}</span>

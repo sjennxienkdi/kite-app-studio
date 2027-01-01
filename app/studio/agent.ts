@@ -33,10 +33,11 @@ interface Context {
   update: (value: Progress) => void;
 }
 
-async function inspect(source: string, signal: AbortSignal, seed: StorageState) {
+async function inspect(source: string, signal: AbortSignal, seed: StorageState, notes: string[]) {
   checkHTML(source);
   signal.throwIfAborted();
-  await probe(source, signal, seed);
+  const result = await probe(source, signal, seed);
+  if (result.layoutNotice) notes.push(result.layoutNotice);
 }
 
 export async function createRevision(ctx: Context): Promise<{ name: string; version: Revision }> {
@@ -97,7 +98,7 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
           detail:
             "正在试运行 " + section.objects.length + " 个部件与 " + section.joints.length + " 个关节",
         });
-        await inspect(source, signal, seed);
+        await inspect(source, signal, seed, notes);
       },
     });
     if (scene) {
@@ -195,7 +196,7 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         signal.throwIfAborted();
         update({ step: "check", name: output.plan.name, source: html, detail: "正在检查脚本并试运行" });
-        await inspect(html, signal, seed);
+        await inspect(html, signal, seed, notes);
         return {
           name: output.plan.name,
           version: {
@@ -204,7 +205,7 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
             output,
             modelName: chosen === "model" ? modelName(model!) + " · 智能生成" : undefined,
             summary: generated.summary,
-            notes: [...notes, ...generated.notes],
+            notes: [...notes, ...generated.notes].slice(0, 8),
           },
         };
       }
@@ -261,8 +262,8 @@ export async function createRevision(ctx: Context): Promise<{ name: string; vers
         source,
         detail: "检查页面结构、脚本语法与启动状态",
       });
-      await inspect(source, signal, seed);
-      if (attempt > 0) notes.push("首次修改未通过检查，已重新生成并试运行。");
+      await inspect(source, signal, seed, notes);
+      if (attempt > 0) notes.push("首次修改未通过检查，已修复并试运行。");
       return {
         name: parsed.name,
         version: {

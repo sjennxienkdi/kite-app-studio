@@ -693,10 +693,10 @@
   background: radial-gradient(ellipse at 58% 36%, #535f82 0%, #222b46 58%, #172139 100%);
   color: #f2f5ff;
   padding: 4.8cqw 5.6cqw;
-  position: relative;
   isolation: isolate;
 }
 .scene3d-shot .shot-nav {
+  padding: 0;
   position: relative;
   z-index: 1;
   justify-content: space-between;
