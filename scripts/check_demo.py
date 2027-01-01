@@ -97,7 +97,7 @@ def check_relay(origin: str) -> None:
             headers.update(
                 {
                     "Access-Control-Request-Method": "POST",
-                    "Access-Control-Request-Headers": "content-type,x-kite-demo",
+                    "Access-Control-Request-Headers": "accept,content-type,x-kite-demo",
                 }
             )
         req = Request(base + path, headers=headers, method=method)
@@ -119,7 +119,7 @@ def check_relay(origin: str) -> None:
                 if (
                     response.status != 204
                     or "POST" not in methods
-                    or not {"content-type", "x-kite-demo"}.issubset(allowed)
+                    or not {"accept", "content-type", "x-kite-demo"}.issubset(allowed)
                 ):
                     raise ValueError(f"{path}: preflight rejected")
             else:
@@ -138,6 +138,7 @@ def check_relay(origin: str) -> None:
     request("/status", "GET")
     request("/session", "OPTIONS")
     request("/generate", "OPTIONS")
+    request("/continue", "OPTIONS")
     print(
         "Verified cross-origin preflights without requesting a ticket or running a model."
     )

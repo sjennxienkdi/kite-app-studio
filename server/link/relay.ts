@@ -19,9 +19,19 @@ interface Options {
   // Railway terminates HTTPS and supplies X-Real-IP. Direct connections in tests use the socket.
   railway?: boolean;
   expires: number;
+  segmentMs?: number;
+  handoffMs?: number;
 }
 type Current = { socket: WebSocket; models: PublicModel[]; full: boolean; last: number };
-type Pending = { response: ServerResponse; visitor: string; size: number; timer: NodeJS.Timeout };
+type Pending = {
+  response: ServerResponse;
+  visitor: string;
+  size: number;
+  timer: NodeJS.Timeout;
+  ticket?: string;
+  rotate?: NodeJS.Timeout;
+  waiting?: { cursor: string; text: string; ended?: { error?: Failure } };
+};
 function reply(res: ServerResponse, status: number, body: object) {
   if (res.destroyed || res.writableEnded) return;
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
@@ -49,7 +59,7 @@ function expandedPrefix(ip: string) {
     r = b ? b.split(":") : [];
   return [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill("0"), ...r].slice(0, 4).join(":");
 }
-function bodyOf(req: IncomingMessage) {
+function bodyOf(req: IncomingMessage, maximum: number) {
   return new Promise<unknown>((resolve, reject) => {
     let bytes = 0;
     const chunks: Buffer[] = [];
@@ -58,11 +68,11 @@ function bodyOf(req: IncomingMessage) {
     req.once("aborted", fail);
     req.on("data", (b: Buffer) => {
       bytes += b.length;
-      if (bytes > limits.input) return fail();
+      if (bytes > maximum) return fail();
       chunks.push(b);
     });
     req.once("end", () => {
-      if (bytes > limits.input) return fail();
+      if (bytes > maximum) return fail();
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       } catch {
@@ -106,9 +116,17 @@ export function createRelay(options: Options) {
   function end(id: string, error?: Failure, stop = false) {
     const p = pending.get(id);
     if (!p) return;
+    if (p.waiting && !stop) {
+      // A connector that has completed its last allowed job may disconnect
+      // while the browser is opening the next response. Keep that result.
+      p.waiting.ended ??= { error };
+      clearTimeout(p.timer);
+      return;
+    }
     pending.delete(id);
     clearTimeout(p.timer);
-    if (stop) dispatch({ kind: "stop", id });
+    clearTimeout(p.rotate);
+    if (stop && !p.waiting?.ended) dispatch({ kind: "stop", id });
     if (p.response.destroyed || p.response.writableEnded) return;
     if (error && !p.response.headersSent)
       return reject(
@@ -121,6 +139,38 @@ export function createRelay(options: Options) {
         error ? { type: "error", message: failureMessages[error], code: error } : { type: "done" },
       ) + "\n",
     );
+  }
+  function writeDelta(id: string, p: Pending, text: string) {
+    if (p.waiting) {
+      p.waiting.text += text;
+      return;
+    }
+    const frame = JSON.stringify({ type: "delta", text }) + "\n";
+    if (!p.response.write(frame) && p.response.writableLength > limits.output + Buffer.byteLength(frame))
+      end(id, "canceled", true);
+  }
+  // Split long HTTP responses at record boundaries. The same upstream job stays
+  // alive, with at most one short handoff buffer inside its existing byte cap.
+  function attach(id: string, p: Pending, res: ServerResponse) {
+    const waiting = p.waiting;
+    p.waiting = undefined;
+    p.response = res;
+    clearTimeout(p.rotate);
+    res.setHeader("content-type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("x-accel-buffering", "no");
+    res.once("close", () => {
+      if (p.response === res && !res.writableEnded) end(id, "canceled", true);
+    });
+    if (waiting?.text) writeDelta(id, p, waiting.text);
+    if (waiting?.ended) return end(id, waiting.ended.error);
+    if (!p.ticket || !pending.has(id)) return;
+    p.rotate = setTimeout(() => {
+      if (res.destroyed || res.writableEnded) return end(id, "canceled", true);
+      const cursor = randomBytes(24).toString("base64url");
+      p.waiting = { cursor, text: "" };
+      p.rotate = setTimeout(() => end(id, "canceled", true), options.handoffMs ?? 15_000);
+      res.end(JSON.stringify({ type: "next", cursor }) + "\n");
+    }, options.segmentMs ?? 30_000);
   }
   function lost(socket: WebSocket) {
     if (link?.socket !== socket) return;
@@ -164,14 +214,10 @@ export function createRelay(options: Options) {
         }
         if (a.kind === "end") return end(a.id, a.error);
         const p = pending.get(a.id);
-        if (!p) return;
+        if (!p || p.waiting?.ended) return;
         p.size += Buffer.byteLength(a.text);
         if (p.size > limits.output) return end(a.id, "length", true);
-        if (
-          !p.response.write(JSON.stringify({ type: "delta", text: a.text }) + "\n") &&
-          p.response.writableLength > limits.output
-        )
-          end(a.id, "canceled", true);
+        writeDelta(a.id, p, a.text);
       } catch {
         socket.terminate();
       }
@@ -196,13 +242,13 @@ export function createRelay(options: Options) {
     res.setHeader("vary", "Origin");
     if (req.headers.origin !== options.site) return reply(res, 403, { error: "访问来源不匹配。" });
     res.setHeader("access-control-allow-origin", options.site);
-    if (!["/status", "/session", "/generate"].includes(req.url ?? ""))
+    if (!["/status", "/session", "/generate", "/continue"].includes(req.url ?? ""))
       return reply(res, 404, { error: "未找到。" });
     if (req.method === "OPTIONS") {
       res
         .writeHead(204, {
           "access-control-allow-methods": "GET, POST, OPTIONS",
-          "access-control-allow-headers": "content-type, x-kite-demo",
+          "access-control-allow-headers": "accept, content-type, x-kite-demo",
           "access-control-max-age": "600",
         })
         .end();
@@ -214,10 +260,12 @@ export function createRelay(options: Options) {
         models: current && !current.full ? current.models : [],
         state: current?.full ? "exhausted" : current ? "online" : "offline",
       });
-    if (req.method !== "POST" || !["/session", "/generate"].includes(req.url!))
+    if (req.method !== "POST" || !["/session", "/generate", "/continue"].includes(req.url!))
       return reply(res, 405, { error: "不支持此请求。" });
-    if (!current) return reject(res, "offline");
-    if (current.full) return reject(res, "exhausted", 429);
+    if (req.url !== "/continue") {
+      if (!current) return reject(res, "offline");
+      if (current.full) return reject(res, "exhausted", 429);
+    }
     const visitor = address(req, !!options.railway);
     const token = req.headers["x-kite-demo"];
     if (
@@ -237,39 +285,48 @@ export function createRelay(options: Options) {
       if (!allowed(openRate, visitor, 10) || tickets.size >= 1024) return reject(res, "busy", 429);
       const key = randomBytes(24).toString("base64url");
       tickets.set(key, { visitor, expires: Date.now() + 30 * 60_000 });
-      return reply(res, 200, { ticket: key, models: current.models });
+      return reply(res, 200, { ticket: key, models: current!.models });
     }
     const auth = tickets.get(token);
     if (!auth || auth.visitor !== visitor || auth.expires <= Date.now())
       return reply(res, 401, { error: "请重新启用智能模式。" });
     if (!allowed(postRate, visitor, 18) || inFlightBodies >= 8) return reject(res, "busy", 429);
-    if (Number(req.headers["content-length"] ?? 0) > limits.input) return reject(res, "invalid", 413);
+    const maximum = req.url === "/continue" ? 64 : limits.input;
+    if (Number(req.headers["content-length"] ?? 0) > maximum) return reject(res, "invalid", 413);
     inFlightBodies++;
     let data: unknown;
     try {
-      data = await bodyOf(req);
+      data = await bodyOf(req, maximum);
     } catch {
       return reject(res, "invalid", 400);
     } finally {
       inFlightBodies--;
     }
     if (res.destroyed) return;
+    if (req.url === "/continue") {
+      if (typeof data !== "string" || !/^[\w-]{32}$/.test(data)) return reject(res, "invalid", 400);
+      for (const [id, p] of pending) {
+        if (p.ticket === token && p.visitor === visitor && p.waiting?.cursor === data)
+          return attach(id, p, res);
+      }
+      return reject(res, "canceled", 409);
+    }
     const parsed = requestSchema.safeParse(data);
+    if (!current || current !== online()) return reject(res, "offline");
     if (!parsed.success || !current.models.includes(parsed.data.model))
       return reject(res, "invalid", 400);
-    if (current !== online()) return reject(res, "offline");
     if (pending.size >= limits.concurrency || [...pending.values()].some((p) => p.visitor === visitor))
       return reject(res, "busy", 429);
     const id = randomUUID();
-    res.setHeader("content-type", "application/x-ndjson; charset=utf-8");
-    res.setHeader("x-accel-buffering", "no");
-    pending.set(id, {
+    const p: Pending = {
       visitor,
       response: res,
+      ticket: req.headers.accept === "application/x-kite-segments" ? token : undefined,
       size: 0,
       timer: setTimeout(() => end(id, "timeout", true), limits.timeoutMs + 3000),
-    });
-    res.once("close", () => end(id, "canceled", true));
+    };
+    pending.set(id, p);
+    attach(id, p, res);
     if (!dispatch({ kind: "run", visitor, id, req: parsed.data })) end(id, "offline");
   }
   const server = createServer(
@@ -298,6 +355,7 @@ export function createRelay(options: Options) {
     close() {
       clearInterval(reset);
       clearInterval(heartbeat);
+      for (const id of pending.keys()) end(id, "offline", true);
       for (const ws of sockets.clients) ws.terminate();
       sockets.close();
       server.close();

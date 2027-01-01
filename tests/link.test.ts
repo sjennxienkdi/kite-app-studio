@@ -12,6 +12,7 @@ import { connect } from "../server/link/connector";
 import { Quota } from "../server/link/quota";
 import { aliases, limits, tokenLimit } from "../server/link/policy";
 import { TrialClient } from "../app/trial";
+import { readModelStream } from "../app/modelStream";
 import { setTimeout as pause } from "node:timers/promises";
 const site = "https://studio.example";
 const model = "gpt-6.2-sol";
@@ -94,11 +95,12 @@ async function harness(
   t: TestContext,
   reply?: (init: RequestInit) => Response | Promise<Response>,
   railway = false,
+  timing: { segmentMs?: number; handoffMs?: number } = {},
 ) {
   const { publicKey, privateKey } = sig();
   const quota = new Quota(":memory:");
   const expires = Date.now() + 60_000;
-  const relay = createRelay({ site, publicKey, railway, expires });
+  const relay = createRelay({ site, publicKey, railway, expires, ...timing });
   relay.server.listen(0, "127.0.0.1");
   await once(relay.server, "listening");
   const url = "http://127.0.0.1:" + (relay.server.address() as AddressInfo).port;
@@ -206,6 +208,147 @@ test("A shared exhausted grant cannot be reopened in a fresh browser", async (t)
   assert.equal(r.status, 429);
   assert.equal((await r.json()).code, "exhausted");
   assert.equal(h.calls.length, 0);
+});
+
+function heldStream() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  const response = new Response(
+    new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+  return {
+    response,
+    write(text: string) {
+      controller.enqueue(
+        bytes("data: " + JSON.stringify({ choices: [{ delta: { content: text } }] }) + "\n\n"),
+      );
+    },
+    finish() {
+      controller.enqueue(bytes("data: [DONE]\n\n"));
+      controller.close();
+    },
+  };
+}
+const segmented = { accept: "application/x-kite-segments" };
+
+test("A long hosted output crosses multiple HTTP responses with one upstream call and one debit", async (t) => {
+  const source = heldStream();
+  const h = await harness(t, () => source.response, false, { segmentMs: 75, handoffMs: 5000 });
+  const initial = "a".repeat(7683),
+    middle = "中文📚".repeat(4000),
+    final = "</script></html>";
+  source.write(initial);
+  h.start();
+  await h.ready();
+  const paths: string[] = [];
+  let more = 0;
+  const c = new TrialClient(h.url, async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    const extra = new Headers(init?.headers);
+    extra.set("origin", site);
+    paths.push(path);
+    if (path === "/continue") {
+      assert.match(String(init?.body), /^"[\w-]{32}"$/);
+      more++;
+      if (more === 1) source.write(middle);
+      if (more === 2) {
+        source.write(final);
+        source.finish();
+      }
+    }
+    return fetch(input, { ...init, headers: extra });
+  });
+  const signal = AbortSignal.timeout(8000);
+  await c.enable(signal);
+  const body = (await c.generate(prompt, signal)).body!;
+  const sizes: number[] = [];
+  const answer = await readModelStream(body, signal, (s) => sizes.push(s.length), c);
+  assert.equal(answer === initial + middle + final, true);
+  assert.equal(sizes[0], initial.length);
+  assert.equal(sizes.at(-1), answer.length);
+  assert.deepEqual(paths.slice(0, 4), ["/session", "/generate", "/continue", "/continue"]);
+  assert.equal(paths.filter((p) => p === "/generate").length, 1);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.quota.usage().total, 1);
+});
+
+test("A completed handoff is single-use, session bound and readable at the quota boundary", async (t) => {
+  const source = heldStream();
+  const h = await harness(t, () => source.response, false, { segmentMs: 60, handoffMs: 5000 });
+  for (let i = 1; i < limits.daily; i++) h.quota.take("other" + i);
+  const connector = h.start();
+  await h.ready();
+  const ticket = await h.session(),
+    another = await h.session();
+  const first = await h.send(ticket, prompt, segmented);
+  const marker = await first.json();
+  assert.equal(marker.type, "next");
+  const resume = (key: string, cursor: unknown = marker.cursor) =>
+    h.get("/continue", {
+      method: "POST",
+      headers: { ...headers, "x-kite-demo": key },
+      body: JSON.stringify(cursor),
+    });
+  assert.equal((await resume(another)).status, 409);
+  assert.equal((await resume(ticket, {})).status, 400);
+  assert.equal((await resume(ticket, "a".repeat(100))).status, 413);
+  source.write("最后一段");
+  source.finish();
+  await h.ready("exhausted");
+  assert.equal((await h.send(ticket)).status, 429);
+  connector.close();
+  await h.ready("offline");
+  const result = await resume(ticket);
+  assert.equal(result.status, 200);
+  assert.deepEqual(
+    (await result.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+    [{ type: "delta", text: "最后一段" }, { type: "done" }],
+  );
+  assert.equal((await resume(ticket)).status, 409);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.quota.usage().total, limits.daily);
+});
+
+test("An abandoned response handoff stops the model without replay", async (t) => {
+  let stopped = false;
+  const h = await harness(
+    t,
+    (init) =>
+      new Promise((_resolve, reject) => {
+        init.signal!.addEventListener(
+          "abort",
+          () => {
+            stopped = true;
+            reject(Error("stopped"));
+          },
+          { once: true },
+        );
+      }),
+    false,
+    { segmentMs: 70, handoffMs: 100 },
+  );
+  h.start();
+  await h.ready();
+  const ticket = await h.session();
+  const marker = await (await h.send(ticket, prompt, segmented)).json();
+  assert.equal(marker.type, "next");
+  for (let i = 0; i < 200 && !stopped; i++) await pause(10);
+  assert.equal(stopped, true);
+  const late = await h.get("/continue", {
+    method: "POST",
+    headers: { ...headers, "x-kite-demo": ticket },
+    body: JSON.stringify(marker.cursor),
+  });
+  assert.equal(late.status, 409);
+  assert.equal(h.calls.length, 1);
 });
 test("A relay session cannot access a project, and a partial model stream is never reported as done", async (t) => {
   const h = await harness(

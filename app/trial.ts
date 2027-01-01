@@ -47,7 +47,13 @@ export class TrialClient {
       redirect: "error",
       referrerPolicy: "strict-origin-when-cross-origin",
       signal,
-      headers: ticket ? { "content-type": "application/json", "x-kite-demo": ticket } : undefined,
+      headers: ticket
+        ? {
+            "content-type": "application/json",
+            "x-kite-demo": ticket,
+            ...(path === "/generate" ? { accept: "application/x-kite-segments" } : {}),
+          }
+        : undefined,
       body,
     });
   }
@@ -111,17 +117,33 @@ export class TrialClient {
     }
     return Error(message);
   }
+  async next(cursor: string, signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (!this.ticket || !this.remainingMs) throw this.fail("expired");
+    if (!/^[\w-]{32}$/.test(cursor)) throw Error("无效的模型响应标记。");
+    const res = await this.request("/continue", JSON.stringify(cursor), signal, 45_000);
+    if (!res.body) throw Error("未收到后续输出。");
+    return res.body;
+  }
   async generate(req: ModelRequest, signal: AbortSignal) {
     signal.throwIfAborted();
     if (!this.ticket || !this.remainingMs) throw this.fail("expired");
     if (!this.models.includes(req.model) || !req.task) throw Error("该模式当前不可用，请重新选择。");
     const payload = JSON.stringify(req);
     if (new TextEncoder().encode(payload).length > 128 * 1024) throw this.fail("invalid");
+    return this.request("/generate", payload, signal, 135_000);
+  }
+  private async request(
+    path: "/continue" | "/generate",
+    payload: string,
+    signal: AbortSignal,
+    timeout: number,
+  ) {
     let res: Response;
     const pending = new AbortController();
-    const timer = setTimeout(() => pending.abort(), 135_000);
+    const timer = setTimeout(() => pending.abort(), timeout);
     try {
-      res = await this.call("/generate", AbortSignal.any([signal, pending.signal]), this.ticket, payload);
+      res = await this.call(path, AbortSignal.any([signal, pending.signal]), this.ticket, payload);
     } catch (e) {
       if (signal.aborted) throw e;
       if (pending.signal.aborted) throw this.fail("timeout");
@@ -130,6 +152,7 @@ export class TrialClient {
       clearTimeout(timer);
     }
     if (res.status === 401) throw this.fail("expired");
+    if (path === "/continue" && res.status === 409) throw Error("接收后续输出超时，未保存不完整的版本。");
     if (!res.ok) {
       const data = await res.json().catch(() => null);
       throw this.fail(data?.code ?? "offline");

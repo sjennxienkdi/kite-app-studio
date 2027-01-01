@@ -69,3 +69,49 @@ test("Stop releases a pending browser stream and preserves the caller's abort re
   await assert.rejects(job, /用户停止/);
   assert.equal(body.locked, false);
 });
+
+test("Only a hosted stream can switch responses and malformed or endless cursors fail closed", async () => {
+  const marker = JSON.stringify({ type: "next", cursor: "c".repeat(32) }) + "\n";
+  const signal = new AbortController().signal;
+  const body = (s: string) => new Response(s).body!;
+  let calls = 0;
+  const client = {
+    fail: (code: string) => Error(code),
+    next: async () => {
+      calls++;
+      return body(marker);
+    },
+  };
+  await assert.rejects(readModelStream(body(marker), signal, ignore), /后续输出/);
+  for (const invalid of [marker + end, marker + delta, marker.replace("ccc", "/")])
+    await assert.rejects(readModelStream(body(invalid), signal, ignore, client), /结束标记|后续输出/);
+  assert.equal(calls, 0);
+  await assert.rejects(readModelStream(body(marker), signal, ignore, client), /后续输出/);
+  assert.equal(calls, 15);
+});
+
+test("Transport-only markers cannot keep a stalled model alive during handoff", async () => {
+  const marker = JSON.stringify({ type: "next", cursor: "d".repeat(32) }) + "\n";
+  const body = new Response(delta + marker).body!;
+  let aborted = false;
+  const client = {
+    fail: (code: string) => Error(code),
+    next: (_cursor: string, signal: AbortSignal) =>
+      new Promise<never>((_ok, bad) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            aborted = true;
+            bad(signal.reason);
+          },
+          { once: true },
+        );
+      }),
+  };
+  await assert.rejects(
+    readModelStream(body, new AbortController().signal, ignore, client, idle),
+    /停止等待/,
+  );
+  assert.equal(aborted, true);
+  assert.equal(body.locked, false);
+});
