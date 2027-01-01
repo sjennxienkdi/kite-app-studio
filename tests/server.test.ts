@@ -365,6 +365,30 @@ test("a backup imports full history under fresh IDs and isolates subsequent edit
   }
 });
 
+test("state updates reject reserved and excessive keys before applying valid sibling changes", async (t) => {
+  const db = new StudioStore(":memory:");
+  const server = await listen(createApi(db, null));
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  const first = sample();
+  db.commit(first);
+  const url = server.base + "/api/projects/" + first.id + "/state";
+  for (const changes of [
+    ...["__proto__", "prototype", "constructor"].map((key) => ({ title: "partial", [key]: "invalid" })),
+    Object.fromEntries(Array.from({ length: 601 }, (_, i) => ["k" + i, null])),
+  ]) {
+    const response = await fetch(url, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-kite-client": "studio" },
+      body: JSON.stringify({ base: 0, clear: false, changes }),
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(db.snapshot(first.id), { state: {}, version: 0 });
+  }
+});
+
 test("invalid backups and invalid source in a later version leave no partial project", async () => {
   const db = new StudioStore(":memory:");
   const server = await listen(createApi(db, null));
@@ -381,6 +405,9 @@ test("invalid backups and invalid source in a later version leave no partial pro
       { ...doc, id: first.id },
       { ...doc, version: 9 },
       { ...doc, versions: [] },
+      { ...doc, versions: Array(501).fill(first.revision) },
+      { ...doc, state: { ["__proto__"]: "invalid", title: "partial" } },
+      { ...doc, state: Object.fromEntries(Array.from({ length: 301 }, (_, i) => ["k" + i, "v"])) },
       { ...doc, state: { constructor: "invalid" } },
       { ...doc, versions: [...doc.versions, invalid] },
     ]) {

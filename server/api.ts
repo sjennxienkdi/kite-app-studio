@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   backupLimit,
   backupSchema,
+  changesSchema,
   commitSchema,
   generationSchema,
   HttpError,
@@ -13,7 +14,6 @@ import {
   type StreamEvent,
 } from "../lib/domain/protocol";
 import { checkHTML } from "../lib/agent/code";
-import { LIMITS } from "../lib/domain/blueprint";
 import { askProvider } from "./agent/provider";
 import { generationDeadline } from "./agent/deadline";
 import type { Provider } from "./config";
@@ -50,15 +50,7 @@ const patchSchema = z
     base: z.number().int().nonnegative().safe(),
     operationId: idSchema.optional(),
     clear: z.boolean(),
-    changes: z
-      .record(
-        z
-          .string()
-          .max(300)
-          .refine((k) => !["constructor", "prototype", "__proto__"].includes(k)),
-        z.string().max(LIMITS.data).nullable(),
-      )
-      .refine((v) => Object.keys(v).length <= 600),
+    changes: changesSchema,
   })
   .strict();
 

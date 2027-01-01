@@ -66,15 +66,31 @@ export const commitSchema = z
   .strict();
 export type Commit = z.infer<typeof commitSchema>;
 export const renameSchema = z.object({ name: z.string().trim().min(1).max(60) }).strict();
-export const storageSchema = z
-  .record(
-    z
-      .string()
-      .max(300)
-      .refine((k) => !["__proto__", "constructor", "prototype"].includes(k)),
-    z.string().max(LIMITS.data),
-  )
-  .refine((x) => Object.keys(x).length <= 300 && JSON.stringify(x).length <= LIMITS.data);
+// Validate raw keys before normalization. Some record parsers silently omit
+// __proto__, which would turn a rejected write into a partial success.
+function storageEntries<T extends z.ZodType>(value: T, limit: number) {
+  return z.preprocess(
+    (raw, ctx) => {
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        const keys = Object.keys(raw);
+        if (
+          keys.length > limit ||
+          keys.some((k) => ["__proto__", "constructor", "prototype"].includes(k))
+        ) {
+          ctx.addIssue({ code: "custom", message: "存储键名或数量不符合要求。" });
+          return z.NEVER;
+        }
+      }
+      return raw;
+    },
+    z.record(z.string().max(300), value),
+  );
+}
+const stored = z.string().max(LIMITS.data);
+export const storageSchema = storageEntries(stored, 300).refine(
+  (x) => JSON.stringify(x).length <= LIMITS.data,
+);
+export const changesSchema = storageEntries(stored.nullable(), 600);
 // The portable document intentionally has no destination project ID.
 export const backupLimit = 20_000_000;
 export const backupSchema = z
