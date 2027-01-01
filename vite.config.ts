@@ -15,13 +15,14 @@ export default defineConfig({
     },
   },
   server: {
-    watch: { ignored: ["**/work/**", "**/outputs/**", "**/.kite/**"] },
+    watch: { ignored: ["**/work/**", "**/outputs/**", "**/.kite/**", "**/.venv/**"] },
     fs: {
       deny: [
         ".env",
         ".env.*",
         "*.pem",
         "**/.git/**",
+        "**/.venv/**",
         "**/.kite/**",
         "**/work/**",
         "**/outputs/**",

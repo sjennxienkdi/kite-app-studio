@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parseEnv } from "node:util";
 import { root } from "./paths";
 
 export function loadEnvironment() {
@@ -28,4 +29,18 @@ export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): Provider 
       .map((m) => m.trim())
       .filter(Boolean) ?? [];
   return { baseUrl, apiKey: env.OPENAI_API_KEY ?? "", model, models: [...new Set([model, ...models])] };
+}
+
+// Read just the provider settings from a runtime mount. Never apply the host's
+// PORT, KITE_DATA_DIR, NODE_OPTIONS, or other variables to the container.
+export function containerProvider(file = "/run/secrets/kite_model"): Provider | null {
+  if (!existsSync(file)) return null;
+  const provider = providerFromEnv(parseEnv(readFileSync(file, "utf8")));
+  if (!provider) return null;
+  const url = new URL(provider.baseUrl);
+  if (["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+    url.hostname = "host.docker.internal";
+    provider.baseUrl = url.toString().replace(/\/+$/, "");
+  }
+  return provider;
 }

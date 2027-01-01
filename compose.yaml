@@ -1,0 +1,26 @@
+name: kite-studio
+services:
+  kite:
+    image: kite-studio:1.0.0
+    build:
+      context: .
+      target: runtime
+    pull_policy: never
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      PORT: "${KITE_DOCKER_PORT:-5174}"
+    ports:
+      - "127.0.0.1:${KITE_DOCKER_PORT:-5174}:${KITE_DOCKER_PORT:-5174}"
+    volumes:
+      - projects:/data
+    secrets:
+      - kite_model
+volumes:
+  projects:
+secrets:
+  kite_model:
+    file: "${KITE_MODEL_FILE:-./.env.example}"

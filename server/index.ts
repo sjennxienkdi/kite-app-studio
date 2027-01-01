@@ -1,14 +1,16 @@
 import { createServer, type ServerResponse } from "node:http";
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { join, extname, resolve, sep } from "node:path";
-import { loadEnvironment, providerFromEnv } from "./config";
+import { containerProvider, loadEnvironment, providerFromEnv } from "./config";
 import { root } from "./paths";
 import { StudioStore } from "./store";
 import { createApi } from "./api";
 import { alreadyRunning, openLocal } from "./launch";
 
-loadEnvironment();
 const dev = process.argv.includes("--dev");
+const container = process.argv.includes("--container");
+if (container && dev) throw new Error("容器只运行生产构建。");
+if (!container) loadEnvironment();
 const port = Number(process.env.PORT ?? 5173);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT 必须为 1 到 65535 的端口号。");
@@ -24,7 +26,7 @@ const dist = join(root, "dist");
 if (!dev && !existsSync(join(dist, "index.html"))) throw new Error("请先运行 npm run build");
 mkdirSync(dir, { recursive: true });
 const store = new StudioStore(join(dir, "studio.sqlite"));
-const api = createApi(store, providerFromEnv());
+const api = createApi(store, container ? containerProvider() : providerFromEnv());
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -105,7 +107,9 @@ server.once("error", (err) => {
   console.error("无法启动 Kite，请检查端口 " + port + " 是否被占用。", err.name);
   process.exit(1);
 });
-server.listen(port, "127.0.0.1", () => {
+// Compose publishes this port only on the host loopback interface. The Host
+// and Origin checks above also apply to traffic inside the container network.
+server.listen(port, container ? "0.0.0.0" : "127.0.0.1", () => {
   console.log("Kite  " + url + "  [" + (dev ? "development" : "production") + "]");
   if (open) openLocal(url);
 });

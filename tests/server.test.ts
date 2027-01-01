@@ -3,17 +3,49 @@ import { test } from "node:test";
 import { once } from "node:events";
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StudioStore } from "../server/store";
 import { createApi } from "../server/api";
-import { providerFromEnv } from "../server/config";
+import { containerProvider, providerFromEnv } from "../server/config";
 import { askProvider, parseStream } from "../server/agent/provider";
 import { HttpError, type Commit, type ModelRequest } from "../lib/domain/protocol";
 import { messages } from "../server/agent/instructions";
 
 const token = "unit-test-only";
+test("container reads the runtime mount without changing host settings or leaking into process.env", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "kite-config-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, "model");
+  assert.equal(containerProvider(file), null);
+  const initialPort = process.env.PORT;
+  const initialKey = process.env.OPENAI_API_KEY;
+  writeFileSync(file, "OPENAI_BASE_URL=\nOPENAI_MODEL=\n");
+  assert.equal(containerProvider(file), null);
+  for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
+    writeFileSync(
+      file,
+      [
+        "PORT=9999",
+        "KITE_DATA_DIR=/not-used",
+        "OPENAI_BASE_URL=http://" + host + ":8080/v1/",
+        'OPENAI_API_KEY="test # key"',
+        "OPENAI_MODEL=one",
+        "KITE_MODELS=two,one",
+      ].join("\n"),
+    );
+    assert.deepEqual(containerProvider(file), {
+      ...provider,
+      baseUrl: "http://host.docker.internal:8080/v1",
+      apiKey: "test # key",
+    });
+  }
+  writeFileSync(file, "OPENAI_BASE_URL=https://localhost.example.net/v1\nOPENAI_MODEL=one\n");
+  assert.equal(containerProvider(file)?.baseUrl, "https://localhost.example.net/v1");
+  assert.equal(process.env.PORT, initialPort);
+  assert.equal(process.env.OPENAI_API_KEY, initialKey);
+});
 const provider = {
   baseUrl: "http://localhost:8088/v1",
   model: "one",

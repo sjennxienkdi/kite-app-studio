@@ -9,6 +9,14 @@
 .kite/
 .idea/
 .vscode/
+.venv/
+.uv-cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+*.tar
+*.tar.gz
+*.zip
 __pycache__/
 *.pyc
 *.tsbuildinfo
