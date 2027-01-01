@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  // Plain CSS only. Do not inherit an unrelated PostCSS setup from a parent workspace.
+  css: { postcss: { plugins: [] } },
   build: {
     target: "es2022",
     rolldownOptions: {
