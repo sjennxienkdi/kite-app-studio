@@ -3,7 +3,6 @@ import type {
   Commit,
   ModelRequest,
   Settings,
-  StreamEvent,
   Snapshot,
   StateUpdate,
   ProjectBackup,
@@ -13,6 +12,7 @@ import type {
 import { HttpError as APIError } from "../lib/domain/protocol";
 import { browserDemo } from "./mode";
 import { trial } from "./trial";
+import { readModelStream } from "./modelStream";
 import { createBrowserStore } from "./browserStore";
 export { APIError };
 import type { Summary } from "../server/store";
@@ -78,45 +78,7 @@ export async function generateStream(
     ? await trial!.generate(req, signal)
     : await checked("generate", { method: "POST", body: JSON.stringify(req), signal });
   if (!res.body) throw new Error("浏览器不支持流式响应。");
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let data = "",
-    buf = "",
-    receivedEnd = false;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read().catch((e: unknown) => {
-        if (trial && !signal.aborted && e instanceof TypeError) throw trial.fail("offline");
-        throw e;
-      });
-      buf += decoder.decode(value, { stream: !done });
-      const lines = buf.split("\n");
-      buf = lines.pop() ?? "";
-      for (const s of lines) {
-        if (!s.trim()) continue;
-        const evt: StreamEvent = JSON.parse(s);
-        if (evt.type === "error") {
-          if (trial && "code" in evt && typeof evt.code === "string") throw trial.fail(evt.code);
-          throw new Error(evt.message);
-        }
-        if (evt.type === "done") {
-          receivedEnd = true;
-          continue;
-        }
-        if (receivedEnd) throw Error("模型返回了异常的结束标记。");
-        data += evt.text;
-        onDelta(data);
-      }
-      if (done) {
-        if (receivedEnd && !buf.trim()) return data;
-        break;
-      }
-    }
-    throw new Error("与模型的连接中断，未保存不完整的版本。");
-  } finally {
-    if (!receivedEnd) await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
+  return readModelStream(res.body, signal, onDelta, trial);
 }
 
 export async function explainSource(

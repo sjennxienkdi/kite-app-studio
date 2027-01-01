@@ -118,11 +118,16 @@ export class TrialClient {
     const payload = JSON.stringify(req);
     if (new TextEncoder().encode(payload).length > 128 * 1024) throw this.fail("invalid");
     let res: Response;
+    const pending = new AbortController();
+    const timer = setTimeout(() => pending.abort(), 135_000);
     try {
-      res = await this.call("/generate", signal, this.ticket, payload);
+      res = await this.call("/generate", AbortSignal.any([signal, pending.signal]), this.ticket, payload);
     } catch (e) {
       if (signal.aborted) throw e;
+      if (pending.signal.aborted) throw this.fail("timeout");
       throw this.fail("offline");
+    } finally {
+      clearTimeout(timer);
     }
     if (res.status === 401) throw this.fail("expired");
     if (!res.ok) {
