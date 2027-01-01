@@ -12,6 +12,7 @@ import type {
 
 import { HttpError as APIError } from "../lib/domain/protocol";
 import { browserDemo } from "./mode";
+import { trial } from "./trial";
 import { createBrowserStore } from "./browserStore";
 export { APIError };
 import type { Summary } from "../server/store";
@@ -72,8 +73,10 @@ export async function generateStream(
   signal: AbortSignal,
   onDelta: (text: string) => void,
 ) {
-  if (browserDemo) throw new Error("在线试玩版使用端侧模式，未连接远程模型。");
-  const res = await checked("generate", { method: "POST", body: JSON.stringify(req), signal });
+  if (browserDemo && !trial) throw new Error("在线试玩版使用端侧模式，未连接远程模型。");
+  const res = browserDemo
+    ? await trial!.generate(req, signal)
+    : await checked("generate", { method: "POST", body: JSON.stringify(req), signal });
   if (!res.body) throw new Error("浏览器不支持流式响应。");
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -82,14 +85,20 @@ export async function generateStream(
     receivedEnd = false;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch((e: unknown) => {
+        if (trial && !signal.aborted && e instanceof TypeError) throw trial.fail("offline");
+        throw e;
+      });
       buf += decoder.decode(value, { stream: !done });
       const lines = buf.split("\n");
       buf = lines.pop() ?? "";
       for (const s of lines) {
         if (!s.trim()) continue;
         const evt: StreamEvent = JSON.parse(s);
-        if (evt.type === "error") throw new Error(evt.message);
+        if (evt.type === "error") {
+          if (trial && "code" in evt && typeof evt.code === "string") throw trial.fail(evt.code);
+          throw new Error(evt.message);
+        }
         if (evt.type === "done") {
           receivedEnd = true;
           continue;

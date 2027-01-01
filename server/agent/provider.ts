@@ -63,6 +63,7 @@ export async function* askProvider(
   req: ModelRequest,
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
+  maxTokens?: number,
 ) {
   if (!config.models.includes(req.model)) throw new HttpError(400, "所选模型不可用，请重新选择。");
   const response = await fetcher(config.baseUrl + "/chat/completions", {
@@ -73,7 +74,12 @@ export async function* askProvider(
       "content-type": "application/json",
       ...(config.apiKey ? { Authorization: "Bearer " + config.apiKey } : {}),
     },
-    body: JSON.stringify({ model: req.model, stream: true, messages: messages(req) }),
+    body: JSON.stringify({
+      model: req.model,
+      stream: true,
+      messages: messages(req),
+      max_tokens: maxTokens,
+    }),
   });
   if (!response.ok || !response.body) {
     await response.body?.cancel();

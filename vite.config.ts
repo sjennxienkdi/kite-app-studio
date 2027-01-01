@@ -17,7 +17,7 @@ export default defineConfig({
     },
   },
   server: {
-    watch: { ignored: ["**/work/**", "**/outputs/**", "**/.kite/**", "**/.venv/**"] },
+    watch: { ignored: ["**/work/**", "**/outputs/**", "**/.kite/**", "**/.kite-link/**", "**/.venv/**"] },
     fs: {
       deny: [
         ".env",
@@ -26,6 +26,7 @@ export default defineConfig({
         "**/.git/**",
         "**/.venv/**",
         "**/.kite/**",
+        "**/.kite-link/**",
         "**/work/**",
         "**/outputs/**",
         "**/server/**",

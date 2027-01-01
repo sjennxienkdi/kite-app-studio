@@ -402,6 +402,54 @@ textarea:focus {
   justify-content: flex-end;
   padding: 0 26px 24px;
 }
+.trial-dialog {
+  width: min(520px, calc(100vw - 24px));
+}
+.trial-dialog .modal-body p {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.trial-dialog .modal-body p:last-child {
+  margin-bottom: 0;
+}
+.trial-dialog .trial-limit {
+  background: #f1f6ff;
+  color: #315889;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+.trial-dialog .modal-body .trial-error {
+  color: #b43338;
+}
+.trial-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.trial-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #1855bf;
+  font-weight: 600;
+  background: #f2f7ff;
+  border: 1px solid #afc9ee;
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: clamp(12px, 1.1vw, 14px);
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.trial-open:hover {
+  background: #fff;
+  border-color: #6298e4;
+}
+.trial-open:focus-visible {
+  outline: 2px solid #276ddc;
+  outline-offset: 3px;
+}
 .guide h3 {
   margin: 19px 0 7px;
   font-weight: 650;

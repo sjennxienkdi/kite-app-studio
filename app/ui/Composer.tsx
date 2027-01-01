@@ -28,6 +28,7 @@ import { LIMITS, looks, type ImportedData, type StyleChoice } from "../../lib/do
 import { lookLabels } from "../../lib/agent/style";
 import { localGap } from "../../lib/agent/coverage";
 import { readSheet } from "../../lib/agent/import";
+import type { Availability } from "../trial";
 import { warmModel } from "../../lib/agent/semantic";
 import type { ApprovedBrief } from "../../lib/domain/brief";
 import { Dropdown, IconButton, Spinner } from "./common";
@@ -43,6 +44,7 @@ export interface BuildInput {
 export interface Prefs {
   model: string;
   models: string[];
+  trial?: { availability: Availability; enable: () => void; disable: () => void };
   setModel: (x: string) => void;
   style: StyleChoice;
   setStyle: (v: StyleChoice) => void;
@@ -180,6 +182,13 @@ export function Composer({
   const quickModels = allModelOptions.filter(
     (option) => option.value === "auto" || option.value === "local",
   );
+  if (prefs.trial && !models.length)
+    quickModels.unshift({
+      value: "auto",
+      label: "智能模式",
+      icon: <ModelMark value="auto" />,
+      detail: "启用在线模型，按需编写代码",
+    });
   const specifiedModels = allModelOptions.filter(
     (option) => option.value !== "auto" && option.value !== "local",
   );
@@ -262,6 +271,7 @@ export function Composer({
               value={selectedSpecified ? "auto" : model || "local"}
               up={studio}
               onChange={(v) => {
+                if (v === "auto" && prefs.trial && !models.length) return prefs.trial.enable();
                 setModel(v);
                 if (v === "local") warmModel();
               }}
@@ -367,6 +377,7 @@ export function Composer({
           <PlanDialog
             input={planning}
             models={models}
+            enableTrial={prefs.trial?.enable}
             close={() => setPlanning(undefined)}
             accept={(prompt, build, brief, modelOverride) => {
               setPlanning(undefined);

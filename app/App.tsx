@@ -1,6 +1,8 @@
 import { modelName } from "./ui/Composer";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { trial, type Availability } from "./trial";
+import { TrialDialog } from "./ui/TrialDialog";
 import { Home } from "./home/Home";
 import { Projects, type ProjectChange } from "./home/Projects";
 import { sampleFromHash, type Sample } from "./home/samples";
@@ -25,6 +27,8 @@ export default function App() {
   const notify = useCallback<Notify>((message, options) => setNotice({ message, ...options }), []);
   const clear = useCallback(() => setNotice(null), []);
   const [models, setModels] = useState<string[]>([]);
+  const [availability, setAvailability] = useState<Availability>("checking");
+  const [showTrial, setShowTrial] = useState(false);
   const [model, setActiveModel] = useState("");
   const [projectModels, setProjectModels] = useState<Record<string, string>>({});
   const [change, setChange] = useState<ProjectChange>();
@@ -60,6 +64,7 @@ export default function App() {
   const prefs: Prefs = {
     model: activeModel,
     models,
+    trial: trial ? { availability, enable: () => setShowTrial(true), disable: disableTrial } : undefined,
     setModel: (m) => {
       chooseModel(pid, m);
       if (m !== activeModel)
@@ -74,6 +79,45 @@ export default function App() {
     style,
     setStyle,
   };
+  function enableTrial(names: string[]) {
+    setModels(["auto", ...names]);
+    setAvailability("online");
+    setShowTrial(false);
+    chooseModel(pid, "auto");
+    if (pid) setActiveModel("auto");
+    notify("智能模式已启用，可直接发送需求。");
+  }
+  function disableTrial() {
+    trial?.disconnect();
+    setModels([]);
+    setActiveModel("local");
+    setProjectModels({});
+    notify("已结束本页授权，需求留在当前浏览器。");
+  }
+  useEffect(() => {
+    if (!trial) return;
+    const controller = new AbortController();
+    const check = () => trial?.checkExpiry();
+    const expiry = models.length ? window.setTimeout(check, trial.remainingMs + 50) : undefined;
+    document.addEventListener("visibilitychange", check);
+    trial.onLost((message, state) => {
+      setAvailability(state);
+      setModels([]);
+      setActiveModel("local");
+      setProjectModels({});
+      notify(message, { error: true });
+    });
+    if (!models.length)
+      void trial.status(controller.signal).then((state) => {
+        if (!controller.signal.aborted) setAvailability((old) => (old === "limited" ? "limited" : state));
+      });
+    return () => {
+      controller.abort();
+      window.clearTimeout(expiry);
+      document.removeEventListener("visibilitychange", check);
+      trial?.onLost();
+    };
+  }, [models.length, notify]);
   const close = () => {
     if (sampleFromHash(location.hash)) {
       history.replaceState(history.state, "", "#/");
@@ -218,6 +262,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      {showTrial && trial && <TrialDialog close={() => setShowTrial(false)} onEnable={enableTrial} />}
       <Toast notice={notice} clear={clear} />
     </>
   );

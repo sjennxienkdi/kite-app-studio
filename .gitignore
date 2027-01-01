@@ -7,6 +7,8 @@
 *.kite.json
 *.db*
 .kite/
+.kite-link/
+*.key
 .idea/
 .vscode/
 .venv/

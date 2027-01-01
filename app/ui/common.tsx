@@ -10,7 +10,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { createPortal } from "react-dom";
-import { browserDemo } from "../mode";
+import { browserDemo, demoRelay } from "../mode";
 
 export function Logo({ small = false }: { small?: boolean }) {
   return (
@@ -311,7 +311,13 @@ export function Help({ onClose }: { onClose: () => void }) {
         </ol>
         <details className="guide-tech">
           <summary>技术说明与隐私边界</summary>
-          {browserDemo ? (
+          {demoRelay ? (
+            <p>
+              首页或模型菜单可启用智能模式，按需求编程、提问或审查源码。相关需求、附件、源码和必要的错误信息会经
+              Railway 和演示者的 Magpie 网关传给模型服务。请只使用虚构数据。每个网络地址 24 小时内最多 8
+              次模型调用，全站共享 30 次，规划、编程与自动修复分别计数。刷新后需要重新启用。
+            </p>
+          ) : browserDemo ? (
             <p>
               在线试玩使用端侧模式。可以生成常用应用、修改源码、制作 3D 模型和导出作品。自由编程、问应用和
               AI 审查需要安装完整版并连接模型服务。

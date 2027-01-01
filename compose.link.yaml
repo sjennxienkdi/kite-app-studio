@@ -1,0 +1,26 @@
+name: kite-demo-ai
+services:
+  connector:
+    build: ./outputs/link/connector
+    image: kite-demo-ai-connector:local
+    read_only: true
+    restart: unless-stopped
+    init: true
+    user: node
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 48
+    mem_limit: 160m
+    cpus: 0.5
+    volumes:
+      - quota:/data
+    secrets:
+      - kite_model
+      - kite_identity
+volumes:
+  quota:
+secrets:
+  kite_model:
+    file: ./.env.local
+  kite_identity:
+    file: ./.kite-link/identity.pem

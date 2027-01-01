@@ -79,10 +79,43 @@ export function Home({ prefs, onProjects, onHelp, onSample, onBuild, draft, setD
             <h1>
               今天，想做点<span>什么</span>？<Plane />
             </h1>
-            <p>
-              {browserDemo
-                ? "端侧 AI 生成应用，项目只保存在当前浏览器"
-                : "说出你的想法，让 AI 生成可交互的应用"}
+            <p className={prefs.trial ? "trial-line" : undefined}>
+              {prefs.trial ? (
+                <>
+                  {prefs.model !== "local" && prefs.models.length
+                    ? "智能模式已启用 · 项目保存在当前浏览器"
+                    : prefs.trial.availability === "exhausted" || prefs.trial.availability === "limited"
+                      ? "智能额度已用完 · 端侧仍可用"
+                      : prefs.trial.availability === "offline"
+                        ? "智能服务离线 · 端侧仍可用"
+                        : "端侧生成常用应用"}
+                  {prefs.model === "local" && (
+                    <button
+                      type="button"
+                      className="trial-open"
+                      onClick={() =>
+                        prefs.models.length ? prefs.setModel("auto") : prefs.trial?.enable()
+                      }
+                    >
+                      {prefs.trial.availability === "offline"
+                        ? "重新连接"
+                        : prefs.trial.availability === "limited" ||
+                            prefs.trial.availability === "exhausted"
+                          ? "体验说明"
+                          : "启用智能模式"}
+                    </button>
+                  )}
+                  {prefs.models.length > 0 && (
+                    <button type="button" className="trial-open" onClick={prefs.trial.disable}>
+                      结束授权
+                    </button>
+                  )}
+                </>
+              ) : browserDemo ? (
+                "端侧 AI 生成应用，项目只保存在当前浏览器"
+              ) : (
+                "说出你的想法，让 AI 生成可交互的应用"
+              )}
             </p>
           </div>
           <Composer draft={draft} setDraft={setDraft} prefs={prefs} onSubmit={onBuild} />

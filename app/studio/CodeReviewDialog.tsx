@@ -39,6 +39,9 @@ export function CodeReviewDialog({
   };
   const options = reviewModels(prefs.models);
   const [model, setModel] = useState(options.includes(prefs.model) ? prefs.model : (options[0] ?? ""));
+  useEffect(() => {
+    if (!options.includes(model) && model !== (options[0] ?? "")) setModel(options[0] ?? "");
+  }, [model, options]);
   const [focus, setFocus] = useState("");
   const [working, setWorking] = useState(false);
   const [report, setReport] = useState<CodeReview>();
@@ -290,9 +293,18 @@ export function CodeReviewDialog({
           </>
         ) : (
           <p>
-            {browserDemo
-              ? "在线试玩不连接大模型。可从「我的项目」导出备份，在已配置模型的完整版中导入并审查。"
-              : "当前只有端侧模式可用。请在本机配置模型服务并重启 Kite，再使用 AI 审查。"}
+            {prefs.trial ? (
+              <>
+                <button type="button" className="trial-open" onClick={prefs.trial.enable}>
+                  启用智能模式
+                </button>{" "}
+                后可问应用或审查代码。
+              </>
+            ) : browserDemo ? (
+              "在线试玩不连接大模型。可从「我的项目」导出备份，在已配置模型的完整版中导入并审查。"
+            ) : (
+              "当前只有端侧模式可用。请在本机配置模型服务并重启 Kite，再使用 AI 审查。"
+            )}
             你仍可通过「验收」和 Console 检查预览。
           </p>
         )}

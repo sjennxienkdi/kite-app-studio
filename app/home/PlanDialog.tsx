@@ -33,11 +33,12 @@ import "./plan.css";
 interface Props {
   input: BuildInput;
   models: string[];
+  enableTrial?: () => void;
   close: () => void;
   accept: (text: string, build: boolean, brief?: ApprovedBrief, model?: string) => void;
 }
 
-export default function PlanDialog({ input, models, close, accept }: Props) {
+export default function PlanDialog({ input, models, close, accept, enableTrial }: Props) {
   const [request, setRequest] = useState(input.prompt);
   const [brief, setBrief] = useState<Brief>();
   const [answers, setAnswers] = useState<string[][]>([]);
@@ -54,14 +55,17 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
   const [useRemote, setUseRemote] = useState(input.model !== "local");
   const target = input.model === "auto" ? models.find((m) => m !== "auto" && m !== "local") : input.model;
   const remoteTarget =
-    target && target !== "local" ? target : models.find((m) => m !== "auto" && m !== "local");
+    target && target !== "local" && models.includes(target)
+      ? target
+      : models.find((m) => m !== "auto" && m !== "local");
   const remote = !localOnly && useRemote && remoteTarget ? remoteTarget : undefined;
   const [localMismatch, setLocalMismatch] = useState("");
-  const buildModel = localOnly
-    ? "local"
-    : input.model === "local" && remote && !fallback
-      ? "auto"
-      : input.model;
+  const buildModel =
+    localOnly || !remoteTarget
+      ? "local"
+      : input.model === "local" && remote && !fallback
+        ? "auto"
+        : input.model;
   function installBrief(next: Brief) {
     setBrief(next);
     setAnswers(recommendedAnswers(next));
@@ -255,6 +259,11 @@ export default function PlanDialog({ input, models, close, accept }: Props) {
                   (buildModel === "local"
                     ? "端侧可组合常用功能，需求与数据留在本机。"
                     : "此为端侧草案，按方案生成仍使用所选模型。")}
+                {localMismatch && !remoteTarget && enableTrial && (
+                  <button type="button" className="plan-switch" onClick={enableTrial}>
+                    启用智能模式
+                  </button>
+                )}
                 {localMismatch && input.model === "local" && remoteTarget && (
                   <button type="button" className="plan-switch" onClick={() => retry(false)}>
                     改用智能生成出方案
